@@ -1,0 +1,33 @@
+///|
+/// Request additional data, retaining a mirror of the peer's credit.
+pub fn Session::request_n(
+  self : Session,
+  id : Int32,
+  n : Int32,
+) -> Array[Action] raise SessionError {
+  if !self.is_open() || !self.is_client {
+    raise BadState
+  }
+  guard self.streams.get(id) is Some(Many(current)) else {
+    raise UnknownStream(id)
+  }
+  guard @flow.add(current, n) is Some(next) else { raise BadDemand }
+  self.streams[id] = Many(next)
+  [Send(RequestN(id, n))]
+}
+
+///|
+fn Session::grant(self : Session, id : Int32, n : Int32) -> Array[Action] {
+  guard !self.is_client && self.streams.get(id) is Some(Many(current)) else {
+    return []
+  }
+  guard @flow.add(current, n) is Some(next) else {
+    self.streams.remove(id)
+    return [
+      Send(Failure(id, 0x204, b"bad demand")),
+      Deliver(Failed(id, 0x204, b"bad demand")),
+    ]
+  }
+  self.streams[id] = Many(next)
+  [Deliver(Granted(id, n))]
+}

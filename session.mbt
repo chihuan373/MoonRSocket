@@ -1,6 +1,8 @@
 ///|
 #derive(Eq, Debug)
 pub(all) enum Event {
+  Subscribed(Int32, Int32, @wire.Payload)
+  Granted(Int32, Int32)
   Requested(Int32, @wire.Payload)
   Next(Int32, @wire.Payload)
   Completed(Int32)
@@ -26,6 +28,8 @@ pub(all) suberror SessionError {
   UnknownStream(Int32)
   InvalidPayload
   IdExhausted
+  BadDemand
+  WouldBlock
 }
 
 ///|
@@ -194,7 +198,14 @@ pub fn Session::receive(self : Session, f : @wire.Frame) -> Array[Action] {
       }
     }
     Setup(_) => []
-    RequestResponse(id, p) => self.accept_request(id, p)
+    RequestResponse(id, p) => self.accept_request(id, p, Unary)
+    RequestStream(id, n, p) => {
+      if n <= 0 {
+        return self.end_session(0x101, b"invalid demand", true)
+      }
+      self.accept_request(id, p, Many(n.to_int64()))
+    }
+    RequestN(id, n) => self.grant(id, n)
     Next(id, p, last) => self.incoming_next(id, p, last)
     Complete(id) =>
       if self.is_client && self.streams.remove_and_get(id) is Some(_) {

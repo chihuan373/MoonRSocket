@@ -1,6 +1,7 @@
 ///|
 priv enum Stream {
   Unary
+  Many(Int64)
 }
 
 ///|
@@ -24,6 +25,27 @@ pub fn Session::request_response(
   self : Session,
   p : @wire.Payload,
 ) -> (Int32, Array[Action]) raise SessionError {
+  self.open_request(p, Unary)
+}
+
+///|
+pub fn Session::request_stream(
+  self : Session,
+  p : @wire.Payload,
+  initial : Int32,
+) -> (Int32, Array[Action]) raise SessionError {
+  if initial <= 0 {
+    raise BadDemand
+  }
+  self.open_request(p, Many(initial.to_int64()))
+}
+
+///|
+fn Session::open_request(
+  self : Session,
+  p : @wire.Payload,
+  stream : Stream,
+) -> (Int32, Array[Action]) raise SessionError {
   if !self.is_client || !self.is_open() {
     raise BadState
   }
@@ -31,10 +53,13 @@ pub fn Session::request_response(
     raise IdExhausted
   }
   let id = self.next_id.to_int()
-  let frame = @wire.Frame::RequestResponse(id, p)
+  let frame : @wire.Frame = match stream {
+    Unary => RequestResponse(id, p)
+    Many(n) => RequestStream(id, n.to_int(), p)
+  }
   self.validate_outbound(frame)
   self.next_id += 2L
-  self.streams[id] = Unary
+  self.streams[id] = stream
   (id, [Send(frame)])
 }
 
@@ -43,13 +68,17 @@ fn Session::accept_request(
   self : Session,
   id : Int32,
   p : @wire.Payload,
+  stream : Stream,
 ) -> Array[Action] {
   if self.is_client || id <= self.last_peer || id % 2 == 0 {
     return self.end_session(0x101, b"invalid request stream id", true)
   }
   self.last_peer = id
-  self.streams[id] = Unary
-  [Deliver(Requested(id, p))]
+  self.streams[id] = stream
+  match stream {
+    Unary => [Deliver(Requested(id, p))]
+    Many(n) => [Deliver(Subscribed(id, n.to_int(), p))]
+  }
 }
 
 ///|
@@ -59,8 +88,21 @@ fn Session::incoming_next(
   p : @wire.Payload,
   last : Bool,
 ) -> Array[Action] {
-  if !self.is_client || self.streams.get(id) is None {
+  guard self.is_client && self.streams.get(id) is Some(stream) else {
     return []
+  }
+  if stream is Many(n) {
+    if n == 0L {
+      self.streams.remove(id)
+      return [
+        Send(Failure(id, 0x204, b"no demand")),
+        Deliver(Failed(id, 0x204, b"no demand")),
+      ]
+    }
+    if !last {
+      self.streams[id] = Many(n - 1L)
+      return [Deliver(Next(id, p))]
+    }
   }
   self.streams.remove(id)
   if !last {
@@ -86,15 +128,22 @@ pub fn Session::try_next(
   self : Session,
   id : Int32,
   p : @wire.Payload,
-  last~ : Bool = true,
+  last? : Bool,
 ) -> Array[Action] raise SessionError {
-  ignore(self.responder(id))
-  if !last {
-    raise BadState
+  let stream = self.responder(id)
+  let final_item = last.unwrap_or(stream is Unary)
+  match stream {
+    Unary => if !final_item { raise BadState }
+    Many(0L) => raise WouldBlock
+    Many(_) => ()
   }
-  let frame = @wire.Frame::Next(id, p, last)
+  let frame = @wire.Frame::Next(id, p, final_item)
   self.validate_outbound(frame)
-  self.streams.remove(id)
+  if final_item {
+    self.streams.remove(id)
+  } else if stream is Many(n) {
+    self.streams[id] = Many(n - 1L)
+  }
   [Send(frame)]
 }
 

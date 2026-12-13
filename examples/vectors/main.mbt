@@ -19,5 +19,9 @@ fn main {
     emit("reply-meta", Next(3, @wire.payload(b"", metadata=b"m"), true))
     emit("setup", Setup(@wire.setup_params()))
     emit("ping", Keepalive(true, 0L, b"x"))
+    emit("stream", RequestStream(1, 2, @wire.payload(b"q")))
+    emit("more", RequestN(1, 2))
+    emit("item", Next(1, @wire.payload(b"A"), false))
+    emit("complete", Complete(1))
   })
 }

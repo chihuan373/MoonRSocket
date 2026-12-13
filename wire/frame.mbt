@@ -18,6 +18,8 @@ pub(all) enum Frame {
   Setup(SetupParams)
   Keepalive(Bool, Int64, Bytes)
   Failure(Int32, Int32, Bytes)
+  RequestStream(Int32, Int32, Payload)
+  RequestN(Int32, Int32)
   RequestResponse(Int32, Payload)
   Next(Int32, Payload, Bool)
   Complete(Int32)
@@ -129,6 +131,21 @@ pub fn encode_frame(frame : Frame) -> Bytes raise FrameError {
       out.write_int_be(code)
       out.write_bytesview(data)
     }
+    RequestStream(id, n, p) => {
+      if n <= 0 {
+        raise Invalid("initial_request_n", 6)
+      }
+      head(out, id, 6, metadata_flag(p))
+      out.write_int_be(n)
+      write_content(out, p)
+    }
+    RequestN(id, n) => {
+      if n <= 0 {
+        raise Invalid("request_n", 6)
+      }
+      head(out, id, 8, 0)
+      out.write_int_be(n)
+    }
     RequestResponse(id, p) => {
       head(out, id, 4, metadata_flag(p))
       write_content(out, p)
@@ -188,6 +205,20 @@ pub fn decode_frame(b : Bytes) -> Frame raise FrameError {
     11 => {
       require(b, 6, 4, "error_code")
       Failure(id, read32(b, 6), b[10:].to_owned())
+    }
+    6 | 8 => {
+      require(b, 6, 4, "request_n")
+      let n = read32(b, 6)
+      if n <= 0 {
+        raise Invalid("request_n", 6)
+      }
+      if tag == 6 {
+        RequestStream(id, n, content(b, 10, flags))
+      } else if b.length() != 10 {
+        raise Invalid("request_n_length", 10)
+      } else {
+        RequestN(id, n)
+      }
     }
     4 => RequestResponse(id, content(b, 6, flags))
     10 => {

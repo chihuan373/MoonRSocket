@@ -28,3 +28,7 @@ Create a client or server. Call start once on the client, then feed unprefixed b
 ## Unary RPC
 
 The client allocates increasing odd stream IDs with request_response. Route the resulting Send to the peer. On Requested, the responder can reply with try_next (final by default for unary), complete without data or fail the stream. Match responses by ID rather than arrival order. An application failure leaves other calls alive.
+
+## Streaming
+
+Use request_stream with a positive initial count. Each try_next consumes one credit (non-final by default for streams). WouldBlock leaves ownership with the caller. Resume on Granted after a request_n. A final item costs one credit; a separate complete costs none. Each side maintains a checked 64-bit running balance.

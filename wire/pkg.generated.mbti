@@ -31,6 +31,8 @@ pub(all) enum Frame {
   Setup(SetupParams)
   Keepalive(Bool, Int64, Bytes)
   Failure(Int32, Int32, Bytes)
+  RequestStream(Int32, Int32, Payload)
+  RequestN(Int32, Int32)
   RequestResponse(Int32, Payload)
   Next(Int32, Payload, Bool)
   Complete(Int32)

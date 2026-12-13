@@ -63,6 +63,12 @@ public final class Vectors {
         });
         vector("ping", KeepAliveFrameCodec.encode(ALLOC,true,0,bytes("78")),
                 b -> check(KeepAliveFrameCodec.respondFlag(b) && KeepAliveFrameCodec.lastPosition(b)==0));
+        vector("stream", RequestStreamFrameCodec.encode(ALLOC,1,false,2,null,bytes("71")),
+                b -> check(RequestStreamFrameCodec.initialRequestN(b)==2));
+        vector("more", RequestNFrameCodec.encode(ALLOC,1,2), b -> check(RequestNFrameCodec.requestN(b)==2));
+        vector("item", PayloadFrameCodec.encode(ALLOC,1,false,false,true,null,bytes("41")),
+                b -> check(!FrameHeaderCodec.hasComplete(b) && PayloadFrameCodec.data(b).getByte(0)==65));
+        vector("complete", PayloadFrameCodec.encodeComplete(ALLOC,1), b -> check(FrameHeaderCodec.hasComplete(b)));
         if (input != null) check(input.size()==rows.size());
         rows.forEach(System.out::println);
     }
