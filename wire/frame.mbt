@@ -15,6 +15,9 @@ pub fn payload(data : Bytes, metadata? : Bytes) -> Payload {
 /// The integer in a stream frame is the stream ID.
 #derive(Eq, Debug)
 pub(all) enum Frame {
+  Setup(SetupParams)
+  Keepalive(Bool, Int64, Bytes)
+  Failure(Int32, Int32, Bytes)
   RequestResponse(Int32, Payload)
   Next(Int32, Payload, Bool)
   Complete(Int32)
@@ -75,7 +78,7 @@ fn head(
   tag : Int32,
   flags : Int32,
 ) -> Unit raise FrameError {
-  if id <= 0 {
+  if id < 0 || (id == 0 && tag != 1 && tag != 3 && tag != 11) {
     raise Invalid("stream_id", 0)
   }
   out.write_int_be(id)
@@ -109,6 +112,23 @@ fn write_content(out : @buffer.Buffer, p : Payload) -> Unit raise FrameError {
 pub fn encode_frame(frame : Frame) -> Bytes raise FrameError {
   let out = @buffer.Buffer()
   match frame {
+    Setup(s) => {
+      head(out, 0, 1, metadata_flag(s.initial))
+      put_setup(out, s)
+    }
+    Keepalive(reply, pos, data) => {
+      if pos < 0L {
+        raise Invalid("position", 6)
+      }
+      head(out, 0, 3, if reply { 0x80 } else { 0 })
+      out.write_int64_be(pos)
+      out.write_bytesview(data)
+    }
+    Failure(id, code, data) => {
+      head(out, id, 11, 0)
+      out.write_int_be(code)
+      out.write_bytesview(data)
+    }
     RequestResponse(id, p) => {
       head(out, id, 4, metadata_flag(p))
       write_content(out, p)
@@ -142,15 +162,33 @@ fn content(b : Bytes, pos : Int32, flags : Int32) -> Payload raise FrameError {
 pub fn decode_frame(b : Bytes) -> Frame raise FrameError {
   check_size(b.length(), 0xffffff)
   let id = read32(b, 0)
-  if id <= 0 {
-    raise Invalid("stream_id", 0)
-  }
   let tag = b[4].to_int() >> 2
   let flags = ((b[4].to_int() & 3) << 8) | b[5].to_int()
-  if (flags & 0x80) != 0 {
+  if id < 0 ||
+    (id == 0 && tag != 1 && tag != 3 && tag != 11) ||
+    (id != 0 && (tag == 1 || tag == 3)) {
+    raise Invalid("stream_id", 0)
+  }
+  if tag != 3 && (flags & 0x80) != 0 {
     raise Unsupported(tag, 5)
   }
   match tag {
+    1 => Setup(read_setup(b, flags))
+    3 => {
+      require(b, 6, 8, "position")
+      let mut position = 0L
+      for i in 6..<14 {
+        position = (position << 8) | b[i].to_int().to_int64()
+      }
+      if position < 0L {
+        raise Invalid("position", 6)
+      }
+      Keepalive((flags & 0x80) != 0, position, b[14:].to_owned())
+    }
+    11 => {
+      require(b, 6, 4, "error_code")
+      Failure(id, read32(b, 6), b[10:].to_owned())
+    }
     4 => RequestResponse(id, content(b, 6, flags))
     10 => {
       let last = (flags & 0x40) != 0

@@ -54,6 +54,15 @@ public final class Vectors {
         rpc("empty",7,true,null,"");
         rpc("reply",1,false,null,"706f6e67");
         rpc("reply-meta",3,false,"6d","");
+        String mime = "application/octet-stream";
+        vector("setup", SetupFrameCodec.encode(ALLOC,false,20000,90000,mime,mime,
+                io.rsocket.util.DefaultPayload.create("")), b -> {
+            check(SetupFrameCodec.isSupportedVersion(b));
+            check(SetupFrameCodec.keepAliveInterval(b)==20000 && SetupFrameCodec.keepAliveMaxLifetime(b)==90000);
+            check(mime.equals(SetupFrameCodec.dataMimeType(b)));
+        });
+        vector("ping", KeepAliveFrameCodec.encode(ALLOC,true,0,bytes("78")),
+                b -> check(KeepAliveFrameCodec.respondFlag(b) && KeepAliveFrameCodec.lastPosition(b)==0));
         if (input != null) check(input.size()==rows.size());
         rows.forEach(System.out::println);
     }

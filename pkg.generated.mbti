@@ -1,0 +1,49 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "chihuan373/MoonRSocket"
+
+import {
+  "chihuan373/MoonRSocket/wire",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn client(params? : @wire.SetupParams) -> Session
+
+pub fn server() -> Session
+
+// Errors
+#derive(@debug.Debug)
+pub(all) suberror SessionError {
+  BadState
+  BadConfig
+  BadClock
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Action {
+  Send(@wire.Frame)
+  Deliver(Event)
+  CloseTransport
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Event {
+  Ready(@wire.SetupParams)
+  Closed(Int32, Bytes)
+}
+
+pub struct Session {
+  // private fields
+}
+pub fn Session::close(Self) -> Array[Action]
+pub fn Session::is_closed(Self) -> Bool
+pub fn Session::is_open(Self) -> Bool
+pub fn Session::receive(Self, @wire.Frame) -> Array[Action]
+pub fn Session::receive_bytes(Self, Bytes) -> Array[Action]
+pub fn Session::start(Self, Int64) -> Array[Action] raise SessionError
+pub fn Session::tick(Self, Int64) -> Array[Action] raise SessionError
+
+// Type aliases
+
+// Traits

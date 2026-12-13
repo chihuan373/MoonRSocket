@@ -12,6 +12,8 @@ pub fn encode_frame(Frame) -> Bytes raise FrameError
 
 pub fn payload(Bytes, metadata? : Bytes) -> Payload
 
+pub fn setup_params(interval_ms? : Int32, lifetime_ms? : Int32) -> SetupParams
+
 pub fn wrap(Bytes) -> Bytes raise FrameError
 
 // Errors
@@ -26,6 +28,9 @@ pub(all) suberror FrameError {
 // Types and methods
 #derive(Eq, @debug.Debug)
 pub(all) enum Frame {
+  Setup(SetupParams)
+  Keepalive(Bool, Int64, Bytes)
+  Failure(Int32, Int32, Bytes)
   RequestResponse(Int32, Payload)
   Next(Int32, Payload, Bool)
   Complete(Int32)
@@ -35,6 +40,17 @@ pub(all) enum Frame {
 pub(all) struct Payload {
   data : Bytes
   metadata : Bytes?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SetupParams {
+  major : Int32
+  minor : Int32
+  interval_ms : Int32
+  lifetime_ms : Int32
+  metadata_mime : Bytes
+  data_mime : Bytes
+  initial : Payload
 }
 
 pub struct TcpFramer {

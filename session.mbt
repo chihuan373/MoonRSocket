@@ -1,0 +1,203 @@
+///|
+#derive(Eq, Debug)
+pub(all) enum Event {
+  Ready(@wire.SetupParams)
+  Closed(Int32, Bytes)
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum Action {
+  Send(@wire.Frame)
+  Deliver(Event)
+  CloseTransport
+}
+
+///|
+#derive(Debug)
+pub(all) suberror SessionError {
+  BadState
+  BadConfig
+  BadClock
+}
+
+///|
+#derive(Eq)
+priv enum Phase {
+  Fresh
+  Open
+  Ended
+}
+
+///|
+/// One serialized event loop owns this value. Time is monotonic milliseconds.
+pub struct Session {
+  priv is_client : Bool
+  priv mut phase : Phase
+  priv mut params : @wire.SetupParams
+  priv mut now : Int64
+  priv mut last_ping : Int64
+  priv mut last_beat : Int64
+}
+
+///|
+fn create(is_client : Bool, params : @wire.SetupParams) -> Session {
+  { is_client, params, phase: Fresh, now: 0L, last_ping: 0L, last_beat: 0L, }
+}
+
+///|
+pub fn client(params~ : @wire.SetupParams = @wire.setup_params()) -> Session {
+  create(true, params)
+}
+
+///|
+pub fn server() -> Session {
+  create(false, @wire.setup_params())
+}
+
+///|
+pub fn Session::is_open(self : Session) -> Bool {
+  self.phase == Open
+}
+
+///|
+pub fn Session::is_closed(self : Session) -> Bool {
+  self.phase == Ended
+}
+
+///|
+/// SETUP has no success acknowledgement. A peer may still reject it later.
+pub fn Session::start(
+  self : Session,
+  now : Int64,
+) -> Array[Action] raise SessionError {
+  if !self.is_client || self.phase != Fresh {
+    raise BadState
+  }
+  if now < 0L {
+    raise BadClock
+  }
+  let frame = @wire.Frame::Setup(self.params)
+  if self.params.major != 1 || self.params.minor != 0 {
+    raise BadConfig
+  }
+  ignore(@wire.encode_frame(frame)) catch {
+    _ => raise BadConfig
+  }
+  self.phase = Open
+  self.now = now
+  self.last_ping = now
+  self.last_beat = now
+  [Send(frame)]
+}
+
+///|
+fn Session::end_session(
+  self : Session,
+  code : Int32,
+  detail : Bytes,
+  notify : Bool,
+) -> Array[Action] {
+  if self.phase == Ended {
+    return []
+  }
+  self.phase = Ended
+  let out : Array[Action] = []
+  if notify {
+    out.push(Send(Failure(0, code, detail)))
+  }
+  out.push(Deliver(Closed(code, detail)))
+  out.push(CloseTransport)
+  out
+}
+
+///|
+pub fn Session::close(self : Session) -> Array[Action] {
+  self.end_session(0, b"", false)
+}
+
+///|
+/// Call periodically, including while no application data is flowing.
+pub fn Session::tick(
+  self : Session,
+  now : Int64,
+) -> Array[Action] raise SessionError {
+  if now < self.now {
+    raise BadClock
+  }
+  self.now = now
+  if self.phase != Open {
+    return []
+  }
+  if now - self.last_beat >= self.params.lifetime_ms.to_int64() {
+    return self.end_session(0x101, b"keepalive timeout", true)
+  }
+  if self.is_client &&
+    now - self.last_ping >= self.params.interval_ms.to_int64() {
+    self.last_ping = now
+    return [Send(Keepalive(true, 0L, b""))]
+  }
+  []
+}
+
+///|
+pub fn Session::receive(self : Session, f : @wire.Frame) -> Array[Action] {
+  if self.phase == Ended {
+    return []
+  }
+  if f is Failure(0, code, detail) {
+    return self.end_session(code, detail, false)
+  }
+  if self.phase == Fresh {
+    guard !self.is_client && f is Setup(s) else {
+      return self.end_session(1, b"expected SETUP", true)
+    }
+    if s.major != 1 || s.minor != 0 {
+      return self.end_session(2, b"unsupported version", true)
+    }
+    ignore(@wire.encode_frame(f)) catch {
+      _ => return self.end_session(1, b"invalid SETUP", true)
+    }
+    self.params = s
+    self.phase = Open
+    self.last_beat = self.now
+    return [Deliver(Ready(s))]
+  }
+  match f {
+    Keepalive(reply, _, data) => {
+      self.last_beat = self.now
+      if reply {
+        [Send(Keepalive(false, 0L, data))]
+      } else {
+        []
+      }
+    }
+    _ => []
+  }
+}
+
+///|
+/// Decode one complete body. Unknown extensions marked IGNORE are skipped.
+pub fn Session::receive_bytes(self : Session, b : Bytes) -> Array[Action] {
+  if self.phase == Ended {
+    return []
+  }
+  let f = @wire.decode_frame(b) catch {
+    err => {
+      if self.phase == Open && b.length() >= 6 && (b[4].to_int() & 2) != 0 {
+        return []
+      }
+      let code = if self.phase == Fresh {
+        if err is @wire.Unsupported(1, _) {
+          2
+        } else {
+          1
+        }
+      } else {
+        0x101
+      }
+      return self.end_session(code, b"invalid or unsupported frame", true)
+    }
+  }
+  self.receive(f)
+}

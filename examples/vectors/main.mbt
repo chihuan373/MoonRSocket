@@ -17,5 +17,7 @@ fn main {
     emit("empty", RequestResponse(7, @wire.payload(b"")))
     emit("reply", Next(1, @wire.payload(b"pong"), true))
     emit("reply-meta", Next(3, @wire.payload(b"", metadata=b"m"), true))
+    emit("setup", Setup(@wire.setup_params()))
+    emit("ping", Keepalive(true, 0L, b"x"))
   })
 }
