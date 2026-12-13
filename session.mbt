@@ -1,6 +1,7 @@
 ///|
 #derive(Eq, Debug)
 pub(all) enum Event {
+  Cancelled(Int32)
   Subscribed(Int32, Int32, @wire.Payload)
   Granted(Int32, Int32)
   Requested(Int32, @wire.Payload)
@@ -30,6 +31,7 @@ pub(all) suberror SessionError {
   IdExhausted
   BadDemand
   WouldBlock
+  AtCapacity
 }
 
 ///|
@@ -43,6 +45,7 @@ priv enum Phase {
 ///|
 /// One serialized event loop owns this value. Time is monotonic milliseconds.
 pub struct Session {
+  limits : Limits
   priv streams : Map[Int32, Stream]
   priv mut next_id : Int64
   priv mut last_peer : Int32
@@ -55,10 +58,15 @@ pub struct Session {
 }
 
 ///|
-fn create(is_client : Bool, params : @wire.SetupParams) -> Session {
+fn create(
+  is_client : Bool,
+  params : @wire.SetupParams,
+  limits : Limits,
+) -> Session {
   {
     is_client,
     params,
+    limits,
     streams: {},
     next_id: 1L,
     last_peer: 0,
@@ -70,13 +78,16 @@ fn create(is_client : Bool, params : @wire.SetupParams) -> Session {
 }
 
 ///|
-pub fn client(params~ : @wire.SetupParams = @wire.setup_params()) -> Session {
-  create(true, params)
+pub fn client(
+  params~ : @wire.SetupParams = @wire.setup_params(),
+  limits~ : Limits = defaults,
+) -> Session {
+  create(true, params, limits)
 }
 
 ///|
-pub fn server() -> Session {
-  create(false, @wire.setup_params())
+pub fn server(limits~ : Limits = defaults) -> Session {
+  create(false, @wire.setup_params(), limits)
 }
 
 ///|
@@ -105,9 +116,7 @@ pub fn Session::start(
   if self.params.major != 1 || self.params.minor != 0 {
     raise BadConfig
   }
-  ignore(@wire.encode_frame(frame)) catch {
-    _ => raise BadConfig
-  }
+  self.validate_outbound(frame)
   self.phase = Open
   self.now = now
   self.last_ping = now
@@ -198,6 +207,12 @@ pub fn Session::receive(self : Session, f : @wire.Frame) -> Array[Action] {
       }
     }
     Setup(_) => []
+    Cancel(id) =>
+      if !self.is_client && self.streams.remove_and_get(id) is Some(_) {
+        [Deliver(Cancelled(id))]
+      } else {
+        []
+      }
     RequestResponse(id, p) => self.accept_request(id, p, Unary)
     RequestStream(id, n, p) => {
       if n <= 0 {
@@ -227,6 +242,27 @@ pub fn Session::receive(self : Session, f : @wire.Frame) -> Array[Action] {
 pub fn Session::receive_bytes(self : Session, b : Bytes) -> Array[Action] {
   if self.phase == Ended {
     return []
+  }
+  if b.length() > self.limits.max_frame {
+    return self.end_session(0x101, b"frame limit", true)
+  }
+  if self.phase == Open && b.length() >= 6 {
+    let kind = b[4].to_int() >> 2
+    if !self.is_client && kind == 1 {
+      return []
+    }
+    if kind == 1 ||
+      kind == 2 ||
+      kind == 5 ||
+      kind == 7 ||
+      kind == 12 ||
+      kind == 13 ||
+      kind == 14 {
+      if (b[4].to_int() & 2) != 0 {
+        return []
+      }
+      return self.end_session(0x101, b"unsupported interaction", true)
+    }
   }
   let f = @wire.decode_frame(b) catch {
     err => {

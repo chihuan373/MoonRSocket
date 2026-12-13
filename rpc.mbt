@@ -11,11 +11,15 @@ pub fn Session::active_count(self : Session) -> Int32 {
 
 ///|
 fn Session::validate_outbound(
-  _self : Session,
+  self : Session,
   frame : @wire.Frame,
 ) -> Unit raise SessionError {
-  ignore(@wire.encode_frame(frame)) catch {
-    _ => raise InvalidPayload
+  let bytes = @wire.encode_frame(frame) catch { _ => raise InvalidPayload }
+  if bytes.length() > self.limits.max_frame {
+    raise InvalidPayload
+  }
+  if bytes.length() + 3 > self.limits.max_pending {
+    raise WouldBlock
   }
 }
 
@@ -49,6 +53,9 @@ fn Session::open_request(
   if !self.is_client || !self.is_open() {
     raise BadState
   }
+  if self.active_count() >= self.limits.max_streams {
+    raise AtCapacity
+  }
   if self.next_id > 2147483647L {
     raise IdExhausted
   }
@@ -70,10 +77,13 @@ fn Session::accept_request(
   p : @wire.Payload,
   stream : Stream,
 ) -> Array[Action] {
-  if self.is_client || id <= self.last_peer || id % 2 == 0 {
+  if self.is_client || !@ids.fresh_client_id(self.last_peer, id) {
     return self.end_session(0x101, b"invalid request stream id", true)
   }
   self.last_peer = id
+  if self.active_count() >= self.limits.max_streams {
+    return [Send(Failure(id, 0x202, b"busy"))]
+  }
   self.streams[id] = stream
   match stream {
     Unary => [Deliver(Requested(id, p))]

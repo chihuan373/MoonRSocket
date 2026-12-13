@@ -7,9 +7,11 @@ import {
 }
 
 // Values
-pub fn client(params? : @wire.SetupParams) -> Session
+pub fn client(params? : @wire.SetupParams, limits? : Limits) -> Session
 
-pub fn server() -> Session
+pub fn limits(max_frame? : Int32, max_streams? : Int32, max_pending? : Int32) -> Limits raise SessionError
+
+pub fn server(limits? : Limits) -> Session
 
 // Errors
 #derive(@debug.Debug)
@@ -22,6 +24,7 @@ pub(all) suberror SessionError {
   IdExhausted
   BadDemand
   WouldBlock
+  AtCapacity
 }
 
 // Types and methods
@@ -34,6 +37,7 @@ pub(all) enum Action {
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Event {
+  Cancelled(Int32)
   Subscribed(Int32, Int32, @wire.Payload)
   Granted(Int32, Int32)
   Requested(Int32, @wire.Payload)
@@ -44,10 +48,18 @@ pub(all) enum Event {
   Closed(Int32, Bytes)
 }
 
+pub struct Limits {
+  max_frame : Int32
+  max_streams : Int32
+  max_pending : Int32
+}
+
 pub struct Session {
+  limits : Limits
   // private fields
 }
 pub fn Session::active_count(Self) -> Int32
+pub fn Session::cancel(Self, Int32) -> Array[Action] raise SessionError
 pub fn Session::close(Self) -> Array[Action]
 pub fn Session::complete(Self, Int32) -> Array[Action] raise SessionError
 pub fn Session::fail(Self, Int32, Bytes) -> Array[Action] raise SessionError

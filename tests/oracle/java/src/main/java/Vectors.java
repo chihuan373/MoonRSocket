@@ -69,6 +69,12 @@ public final class Vectors {
         vector("item", PayloadFrameCodec.encode(ALLOC,1,false,false,true,null,bytes("41")),
                 b -> check(!FrameHeaderCodec.hasComplete(b) && PayloadFrameCodec.data(b).getByte(0)==65));
         vector("complete", PayloadFrameCodec.encodeComplete(ALLOC,1), b -> check(FrameHeaderCodec.hasComplete(b)));
+        vector("cancel", CancelFrameCodec.encode(ALLOC,1), b -> {
+            check(FrameHeaderCodec.nativeFrameType(b) == FrameType.CANCEL);
+            check(FrameHeaderCodec.streamId(b)==1);
+        });
+        vector("error", ErrorFrameCodec.encode(ALLOC,3,new io.rsocket.exceptions.ApplicationErrorException("bad")),
+                b -> check(ErrorFrameCodec.errorCode(b)==0x201 && "bad".equals(ErrorFrameCodec.dataUtf8(b))));
         if (input != null) check(input.size()==rows.size());
         rows.forEach(System.out::println);
     }

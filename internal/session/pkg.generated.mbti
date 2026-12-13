@@ -1,0 +1,13 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "chihuan373/MoonRSocket/internal/session"
+
+// Values
+pub fn fresh_client_id(Int32, Int32) -> Bool
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

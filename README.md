@@ -32,3 +32,7 @@ The client allocates increasing odd stream IDs with request_response. Route the 
 ## Streaming
 
 Use request_stream with a positive initial count. Each try_next consumes one credit (non-final by default for streams). WouldBlock leaves ownership with the caller. Resume on Granted after a request_n. A final item costs one credit; a separate complete costs none. Each side maintains a checked 64-bit running balance.
+
+## Lifecycle
+
+cancel terminates a request locally. A responder receiving Cancelled should stop the producer. Late terminal frames cannot recreate state. Defaults per connection are 128 active streams, a 1 MiB frame limit and a 4 MiB pending-write budget. A rejected outbound payload does not consume credit. The session returns actions rather than retaining queued application payloads.

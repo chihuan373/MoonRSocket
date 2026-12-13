@@ -23,5 +23,7 @@ fn main {
     emit("more", RequestN(1, 2))
     emit("item", Next(1, @wire.payload(b"A"), false))
     emit("complete", Complete(1))
+    emit("cancel", Cancel(1))
+    emit("error", Failure(3, 0x201, b"bad"))
   })
 }

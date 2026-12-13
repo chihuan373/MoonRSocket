@@ -18,6 +18,7 @@ pub(all) enum Frame {
   Setup(SetupParams)
   Keepalive(Bool, Int64, Bytes)
   Failure(Int32, Int32, Bytes)
+  Cancel(Int32)
   RequestStream(Int32, Int32, Payload)
   RequestN(Int32, Int32)
   RequestResponse(Int32, Payload)
@@ -106,6 +107,9 @@ fn write_content(out : @buffer.Buffer, p : Payload) -> Unit raise FrameError {
     put24(out, m.length())
     out.write_bytesview(m)
   }
+  if p.data.length() > 0xffffff - out.length() {
+    raise TooLarge(p.data.length(), 0xffffff - out.length())
+  }
   out.write_bytesview(p.data)
 }
 
@@ -131,6 +135,7 @@ pub fn encode_frame(frame : Frame) -> Bytes raise FrameError {
       out.write_int_be(code)
       out.write_bytesview(data)
     }
+    Cancel(id) => head(out, id, 9, 0)
     RequestStream(id, n, p) => {
       if n <= 0 {
         raise Invalid("initial_request_n", 6)
@@ -182,7 +187,7 @@ pub fn decode_frame(b : Bytes) -> Frame raise FrameError {
   let tag = b[4].to_int() >> 2
   let flags = ((b[4].to_int() & 3) << 8) | b[5].to_int()
   if id < 0 ||
-    (id == 0 && tag != 1 && tag != 3 && tag != 11) ||
+    (id == 0 && tag != 1 && tag != 3 && tag != 9 && tag != 10 && tag != 11) ||
     (id != 0 && (tag == 1 || tag == 3)) {
     raise Invalid("stream_id", 0)
   }
@@ -205,6 +210,12 @@ pub fn decode_frame(b : Bytes) -> Frame raise FrameError {
     11 => {
       require(b, 6, 4, "error_code")
       Failure(id, read32(b, 6), b[10:].to_owned())
+    }
+    9 => {
+      if b.length() != 6 {
+        raise Invalid("cancel_length", 6)
+      }
+      Cancel(id)
     }
     6 | 8 => {
       require(b, 6, 4, "request_n")
