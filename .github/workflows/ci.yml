@@ -1,0 +1,29 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  moonbit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+      - run: moon version --all
+      - run: moon update
+      - run: moon check --deny-warn
+      - run: moon test --deny-warn
+      - run: moon fmt --check
+      - name: Check generated interfaces
+        run: |
+          moon info
+          git diff --exit-code -- ':(glob)**/pkg.generated.mbti'
+          test -z "$(git ls-files --others --exclude-standard -- ':(glob)**/pkg.generated.mbti')"
+      - run: moon build --target wasm
+      - run: moon build --target native
+      - run: moon test --target native --deny-warn

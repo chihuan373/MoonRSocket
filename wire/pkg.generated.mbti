@@ -1,0 +1,40 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "chihuan373/MoonRSocket/wire"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn decode_frame(Bytes) -> Frame raise FrameError
+
+pub fn encode_frame(Frame) -> Bytes raise FrameError
+
+pub fn payload(Bytes, metadata? : Bytes) -> Payload
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror FrameError {
+  Invalid(String, Int32)
+  Truncated(String, Int32)
+  Unsupported(Int32, Int32)
+  TooLarge(Int32, Int32)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Frame {
+  RequestResponse(Int32, Payload)
+  Next(Int32, Payload, Bool)
+  Complete(Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Payload {
+  data : Bytes
+  metadata : Bytes?
+}
+
+// Type aliases
+
+// Traits

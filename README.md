@@ -1,0 +1,18 @@
+# MoonRSocket
+
+A MoonBit implementation of a bounded [RSocket 1.0](https://github.com/rsocket/rsocket/blob/0f6e5554a5f9abbb1c6c7ec2138d2f3e0ab280e8/Protocol.md) subset, licensed under Apache-2.0.
+
+Run `moon run examples/vectors` to see named request and response frames as hex (body, then TCP packet). The wire package keeps absent and empty metadata distinct. Use `moon test --deny-warn` for offline tests.
+
+## Codec cross-check
+
+[rsocket-java 1.1.5](https://github.com/rsocket/rsocket-java/tree/1.1.5) and the protocol specification are Apache-2.0. This is an independent implementation. The Java driver is test-only and uses the upstream frame codecs. Regenerate the reference rows with JDK 17 and Maven 3.9, then compare with the tracked outputs and independently decode the MoonBit packets (POSIX shell):
+
+```sh
+mvn -q -f tests/oracle/java/pom.xml compile exec:java -Dexec.mainClass=Vectors
+moon run examples/vectors > vectors.tmp
+diff -u tests/fixtures/frames.txt vectors.tmp
+mvn -q -f tests/oracle/java/pom.xml compile exec:java -Dexec.mainClass=Vectors "-Dexec.args=$PWD/vectors.tmp"
+```
+
+The row name identifies the input in Vectors.java and examples/vectors. Every length prefix counts the body only. No JVM is needed at library runtime.
