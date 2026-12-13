@@ -24,3 +24,7 @@ Run `moon run examples/replay`. The first chunk ends mid-prefix and the second f
 ## Driving a session
 
 Create a client or server. Call start once on the client, then feed unprefixed bodies with receive_bytes. For trusted frames use receive. Dispatch each returned action in order. Drive tick with monotonic milliseconds from a shared origin per endpoint, including idle periods, and call close on transport loss. SETUP negotiates RSocket 1.0 without leasing or resumption. There is no setup acknowledgement.
+
+## Unary RPC
+
+The client allocates increasing odd stream IDs with request_response. Route the resulting Send to the peer. On Requested, the responder can reply with try_next (final by default for unary), complete without data or fail the stream. Match responses by ID rather than arrival order. An application failure leaves other calls alive.

@@ -17,6 +17,9 @@ pub(all) suberror SessionError {
   BadState
   BadConfig
   BadClock
+  UnknownStream(Int32)
+  InvalidPayload
+  IdExhausted
 }
 
 // Types and methods
@@ -29,6 +32,10 @@ pub(all) enum Action {
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Event {
+  Requested(Int32, @wire.Payload)
+  Next(Int32, @wire.Payload)
+  Completed(Int32)
+  Failed(Int32, Int32, Bytes)
   Ready(@wire.SetupParams)
   Closed(Int32, Bytes)
 }
@@ -36,13 +43,18 @@ pub(all) enum Event {
 pub struct Session {
   // private fields
 }
+pub fn Session::active_count(Self) -> Int32
 pub fn Session::close(Self) -> Array[Action]
+pub fn Session::complete(Self, Int32) -> Array[Action] raise SessionError
+pub fn Session::fail(Self, Int32, Bytes) -> Array[Action] raise SessionError
 pub fn Session::is_closed(Self) -> Bool
 pub fn Session::is_open(Self) -> Bool
 pub fn Session::receive(Self, @wire.Frame) -> Array[Action]
 pub fn Session::receive_bytes(Self, Bytes) -> Array[Action]
+pub fn Session::request_response(Self, @wire.Payload) -> (Int32, Array[Action]) raise SessionError
 pub fn Session::start(Self, Int64) -> Array[Action] raise SessionError
 pub fn Session::tick(Self, Int64) -> Array[Action] raise SessionError
+pub fn Session::try_next(Self, Int32, @wire.Payload, last? : Bool) -> Array[Action] raise SessionError
 
 // Type aliases
 

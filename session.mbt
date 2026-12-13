@@ -1,6 +1,10 @@
 ///|
 #derive(Eq, Debug)
 pub(all) enum Event {
+  Requested(Int32, @wire.Payload)
+  Next(Int32, @wire.Payload)
+  Completed(Int32)
+  Failed(Int32, Int32, Bytes)
   Ready(@wire.SetupParams)
   Closed(Int32, Bytes)
 }
@@ -19,6 +23,9 @@ pub(all) suberror SessionError {
   BadState
   BadConfig
   BadClock
+  UnknownStream(Int32)
+  InvalidPayload
+  IdExhausted
 }
 
 ///|
@@ -32,6 +39,9 @@ priv enum Phase {
 ///|
 /// One serialized event loop owns this value. Time is monotonic milliseconds.
 pub struct Session {
+  priv streams : Map[Int32, Stream]
+  priv mut next_id : Int64
+  priv mut last_peer : Int32
   priv is_client : Bool
   priv mut phase : Phase
   priv mut params : @wire.SetupParams
@@ -42,7 +52,17 @@ pub struct Session {
 
 ///|
 fn create(is_client : Bool, params : @wire.SetupParams) -> Session {
-  { is_client, params, phase: Fresh, now: 0L, last_ping: 0L, last_beat: 0L, }
+  {
+    is_client,
+    params,
+    streams: {},
+    next_id: 1L,
+    last_peer: 0,
+    phase: Fresh,
+    now: 0L,
+    last_ping: 0L,
+    last_beat: 0L,
+  }
 }
 
 ///|
@@ -102,6 +122,7 @@ fn Session::end_session(
     return []
   }
   self.phase = Ended
+  self.streams.clear()
   let out : Array[Action] = []
   if notify {
     out.push(Send(Failure(0, code, detail)))
@@ -172,7 +193,21 @@ pub fn Session::receive(self : Session, f : @wire.Frame) -> Array[Action] {
         []
       }
     }
-    _ => []
+    Setup(_) => []
+    RequestResponse(id, p) => self.accept_request(id, p)
+    Next(id, p, last) => self.incoming_next(id, p, last)
+    Complete(id) =>
+      if self.is_client && self.streams.remove_and_get(id) is Some(_) {
+        [Deliver(Completed(id))]
+      } else {
+        []
+      }
+    Failure(id, code, detail) =>
+      if self.streams.remove_and_get(id) is Some(_) {
+        [Deliver(Failed(id, code, detail))]
+      } else {
+        []
+      }
   }
 }
 
