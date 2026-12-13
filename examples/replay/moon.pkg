@@ -1,0 +1,5 @@
+import {
+  "chihuan373/MoonRSocket/wire",
+}
+
+pkgtype(kind: "executable")

@@ -1,7 +1,7 @@
 ///|
 fn emit(name : String, f : @wire.Frame) -> Unit raise {
   let body = @wire.encode_frame(f)
-  let tcp = Bytes::from_array([0, 0, body.length().to_byte()]) + body
+  let tcp = @wire.wrap(body)
   println("\{name} \{@hex.encode(body)} \{@hex.encode(tcp)}")
 }
 

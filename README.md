@@ -16,3 +16,7 @@ mvn -q -f tests/oracle/java/pom.xml compile exec:java -Dexec.mainClass=Vectors "
 ```
 
 The row name identifies the input in Vectors.java and examples/vectors. Every length prefix counts the body only. No JVM is needed at library runtime.
+
+## TCP envelope
+
+Run `moon run examples/replay`. The first chunk ends mid-prefix and the second finishes two frames. Use one TcpFramer per connection. Pass the recovered bodies to decode_frame, call finish on EOF, and discard the connection on a framing error. The default frame cap is 1 MiB.
