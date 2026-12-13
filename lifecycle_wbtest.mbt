@@ -34,8 +34,10 @@ test "peer capacity is stream-local; local capacity doesn't spend stream ids" {
   assert_true(
     transfer(s, c.request_response(p).1) is [Deliver(Requested(5, _))],
   )
+  assert_true(s.receive(RequestResponse(5, p)).is_empty())
+  assert_eq(s.active_count(), 1)
   assert_true(
-    s.receive(RequestResponse(5, p)) is [Send(Failure(0, 0x101, _)), ..],
+    s.receive(RequestResponse(3, p)) is [Send(Failure(0, 0x101, _)), ..],
   )
   assert_eq(s.active_count(), 0)
 }

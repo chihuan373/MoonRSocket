@@ -191,7 +191,9 @@ pub fn decode_frame(b : Bytes) -> Frame raise FrameError {
     (id != 0 && (tag == 1 || tag == 3)) {
     raise Invalid("stream_id", 0)
   }
-  if tag != 3 && (flags & 0x80) != 0 {
+  // Flags not defined by the frame type are ignored. COMPLETE overrides FOLLOWS.
+  if (flags & 0x80) != 0 &&
+    (tag == 4 || tag == 6 || (tag == 10 && (flags & 0x40) == 0)) {
     raise Unsupported(tag, 5)
   }
   match tag {

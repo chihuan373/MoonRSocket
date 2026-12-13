@@ -2,6 +2,42 @@
 
 A MoonBit implementation of a bounded [RSocket 1.0](https://github.com/rsocket/rsocket/blob/0f6e5554a5f9abbb1c6c7ec2138d2f3e0ab280e8/Protocol.md) subset, licensed under Apache-2.0.
 
+## Try a real TCP stream
+
+Use a recent MoonBit toolchain (tested with moon 0.1.20261207 and moonc 1.0.0-rc2) and a native C compiler. From the checkout root:
+
+```sh
+moon run --target native --deny-warn cmd/demo
+```
+
+The demo binds only to 127.0.0.1 on a dynamic port. A subscriber requests two items from A–E. The producer checks that C is blocked. A separate RPC returns pong on stream 3. Two more credits allow C and D, then the subscriber cancels before E. Two further calls check empty completion and a stream-local failure. Both ends assert zero remaining streams. Any mismatch fails the command.
+
+For a replay without a C compiler, run `moon run --target wasm examples/replay` to recover two frames across a split TCP prefix. The protocol and tests need no running service.
+
+## Using the library
+
+Module name: `chihuan373/MoonRSocket`. For local consumption, use a workspace or path dependency pointing at this checkout. Install the [MoonBit toolchain](https://www.moonbitlang.com/download/) first. No registry release is assumed. See [the demo imports](cmd/demo/moon.pkg) and [complete caller](cmd/demo/main.mbt).
+
+| Package | Backend | Contract |
+| --- | --- | --- |
+| [wire](wire/pkg.generated.mbti) | Wasm, native | Frame values, optional metadata, binary codec and TCP framing |
+| [root](pkg.generated.mbti) | Wasm, native | Deterministic session state and demand accounting with an injected clock |
+| [tcp](tcp/pkg.generated.mbti) | Native | One async owner per connection, backed by MoonBit core async sockets |
+
+## Local verification
+
+```sh
+moon check --deny-warn
+moon test --deny-warn
+moon fmt --check
+moon info
+moon build --target wasm
+moon test --target wasm --deny-warn
+moon build --target native
+```
+
+The default native backend includes TCP in the interface snapshot. The explicit Wasm checks cover the portable packages. See the [compatibility matrix](docs/compatibility.md) and [Java loopback instructions](tests/interop/README.md).
+
 Run `moon run examples/vectors` to see named request and response frames as hex (body, then TCP packet). The wire package keeps absent and empty metadata distinct. Use `moon test --deny-warn` for offline tests.
 
 ## Codec cross-check
@@ -10,7 +46,7 @@ Run `moon run examples/vectors` to see named request and response frames as hex 
 
 ```sh
 mvn -q -f tests/oracle/java/pom.xml compile exec:java -Dexec.mainClass=Vectors
-moon run examples/vectors > vectors.tmp
+moon run --target wasm examples/vectors > vectors.tmp
 diff -u tests/fixtures/frames.txt vectors.tmp
 mvn -q -f tests/oracle/java/pom.xml compile exec:java -Dexec.mainClass=Vectors "-Dexec.args=$PWD/vectors.tmp"
 ```

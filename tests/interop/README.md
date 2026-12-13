@@ -1,0 +1,33 @@
+# RSocket Java cross-check
+
+Requires JDK 17, Maven 3.9, MoonBit and a C compiler. Maven resolves the two Apache-2.0 [rsocket-java 1.1.5](https://github.com/rsocket/rsocket-java/releases/tag/1.1.5) dependencies declared in [pom.xml](../oracle/java/pom.xml). The first Maven run needs dependency access. Use the repository root, preferably a path without spaces.
+
+1. Run the [codec cross-check](../../README.md#codec-cross-check). Each line in [frames.txt](../fixtures/frames.txt) is a case name, unprefixed frame hex and complete TCP hex. [Vectors.java](../oracle/java/src/main/java/Vectors.java) builds these with the official frame codecs and FrameLengthCodec. With the MoonBit output as its argument it compares each row, checks the prefix, and decodes the received fields. The [MoonBit generator](../../examples/vectors/main.mbt) independently encodes and decodes the same cases. Differences fail at the first mismatching row.
+2. Run [Interop.java](../oracle/java/src/main/java/Interop.java) as follows. It binds a Java server to an ephemeral loopback port and launches the executable with that port. The child has a 15-second deadline. The Java process checks item counts at the paused RPC and at cancellation, independently observes CANCEL and verifies three unary calls. A blocked stream must not prevent the RPC from completing.
+
+### POSIX shell
+
+```sh
+moon build --target native
+client="$PWD/_build/native/debug/build/cmd/demo/demo"
+if [ -x "$client.exe" ]; then client="$client.exe"; fi
+mvn -q -f tests/oracle/java/pom.xml compile exec:java -Dexec.mainClass=Interop "-Dexec.args=$client"
+```
+
+### PowerShell 7
+
+```powershell
+moon run --target wasm --deny-warn examples/vectors | Set-Content -Encoding utf8NoBOM vectors.tmp
+mvn.cmd -q -f tests/oracle/java/pom.xml compile exec:java "-Dexec.mainClass=Vectors" "-Dexec.args=$PWD/vectors.tmp"
+moon build --target native
+$client = (Resolve-Path _build/native/debug/build/cmd/demo/demo.exe).Path
+mvn.cmd -q -f tests/oracle/java/pom.xml compile exec:java "-Dexec.mainClass=Interop" "-Dexec.args=$client"
+```
+
+### Expected independent confirmation
+
+```text
+rsocket-java 1.1.5: 4/5 items sent, CANCEL observed, 3 unary calls verified
+```
+
+The MoonBit responder separately asserts that C cannot be sent without the second grant. These checks use event boundaries, not timing guesses. If the Java step is unavailable, report it as unverified even if all offline tests pass.

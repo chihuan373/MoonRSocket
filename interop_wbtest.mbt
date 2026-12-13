@@ -1,0 +1,60 @@
+///|
+test "protocol handling the unexpected: implicit unary complete and ignored controls" {
+  let (c, s) = pair()
+  let p = @wire.payload(b"x")
+  ignore(transfer(s, c.request_response(p).1))
+  assert_true(
+    c.receive(Next(1, p, false)) is [Deliver(Next(1, _)), Deliver(Completed(1))],
+  )
+  assert_true(c.receive(Failure(0, 1, b"late")).is_empty())
+  assert_true(s.receive(Failure(0, 2, b"bad")).is_empty())
+  assert_true(c.receive_bytes(b"\x00\x00\x00\x01\x30\x00").is_empty())
+  assert_true(c.receive_bytes(b"\x00\x00\x00\x00\x04\x00").is_empty())
+  assert_true(c.is_open() && s.is_open())
+  let rejected = client()
+  ignore(rejected.start(0L))
+  assert_true(
+    rejected.receive(Failure(0, 2, b"unsupported"))
+    is [Deliver(Closed(2, _)), CloseTransport],
+  )
+}
+
+///|
+test "do not deliver a fragment; tolerate reserved or overridden flags" {
+  let (c, _) = pair()
+  let p = @wire.payload(b"x")
+  ignore(c.request_stream(p, 2))
+  assert_true(
+    c.receive_bytes(b"\x00\x00\x00\x01\x28\xe0x")
+    is [Deliver(Next(1, _)), Deliver(Completed(1))],
+  )
+  assert_true(@wire.decode_frame(b"\x00\x00\x00\x01\x24\x80") is Cancel(1))
+  ignore(c.request_stream(p, 2))
+  assert_true(
+    c.receive_bytes(b"\x00\x00\x00\x03\x28\xa0x")
+    is [Send(Failure(0, 0x101, _)), Deliver(Closed(_, _)), CloseTransport],
+  )
+  assert_eq(c.active_count(), 0)
+}
+
+///|
+test "zero demand on the wire and invalid setup lengths" {
+  for
+    b in [
+      b"\x00\x00\x00\x01\x20\x00\x00\x00\x00\x00", b"\x00\x00\x00\x01\x18\x00\x80\x00\x00\x00",
+      b"\x00\x00\x00\x00\x04\x00\x00\x01\x00\x00",
+    ] {
+    assert_true((Some(@wire.decode_frame(b)) catch { _ => None }) is None)
+  }
+}
+
+///|
+test "every truncated prefix of setup before the last MIME byte is rejected" {
+  let body = @wire.encode_frame(Setup(@wire.setup_params()))
+  for i in 0..<body.length() {
+    assert_true(
+      (Some(@wire.decode_frame(body[:i].to_owned())) catch { _ => None })
+      is None,
+    )
+  }
+}

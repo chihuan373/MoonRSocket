@@ -48,6 +48,7 @@ pub struct Session {
   limits : Limits
   priv streams : Map[Int32, Stream]
   priv mut next_id : Int64
+  priv mut confirmed : Bool
   priv mut last_peer : Int32
   priv is_client : Bool
   priv mut phase : Phase
@@ -67,6 +68,7 @@ fn create(
     is_client,
     params,
     limits,
+    confirmed: false,
     streams: {},
     next_id: 1L,
     last_peer: 0,
@@ -180,7 +182,13 @@ pub fn Session::receive(self : Session, f : @wire.Frame) -> Array[Action] {
     return []
   }
   if f is Failure(0, code, detail) {
+    if code >= 1 && code <= 4 && (!self.is_client || self.confirmed) {
+      return []
+    }
     return self.end_session(code, detail, false)
+  }
+  if self.is_client && self.phase == Open && !(f is Setup(_)) {
+    self.confirmed = true
   }
   if self.phase == Fresh {
     guard !self.is_client && f is Setup(s) else {
@@ -248,11 +256,11 @@ pub fn Session::receive_bytes(self : Session, b : Bytes) -> Array[Action] {
   }
   if self.phase == Open && b.length() >= 6 {
     let kind = b[4].to_int() >> 2
-    if !self.is_client && kind == 1 {
+    if kind == 1 ||
+      (kind == 12 && (b[0] != 0 || b[1] != 0 || b[2] != 0 || b[3] != 0)) {
       return []
     }
-    if kind == 1 ||
-      kind == 2 ||
+    if kind == 2 ||
       kind == 5 ||
       kind == 7 ||
       kind == 12 ||
@@ -282,4 +290,19 @@ pub fn Session::receive_bytes(self : Session, b : Bytes) -> Array[Action] {
     }
   }
   self.receive(f)
+}
+
+///|
+/// Upper bound on the next blocking read after tick. Cap idle wakeups at 60s.
+pub fn Session::next_wakeup_ms(self : Session) -> Int32 {
+  if !self.is_open() {
+    return 60000
+  }
+  let left = self.params.lifetime_ms.to_int64() - (self.now - self.last_beat)
+  let wait = if self.is_client {
+    left.min(self.params.interval_ms.to_int64() - (self.now - self.last_ping))
+  } else {
+    left
+  }
+  wait.max(1L).min(60000L).to_int()
 }

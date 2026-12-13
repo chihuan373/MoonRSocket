@@ -17,6 +17,7 @@ jobs:
       - run: moon version --all
       - run: moon update
       - run: moon check --deny-warn
+      - run: moon check --target wasm --deny-warn
       - run: moon test --deny-warn
       - run: moon fmt --check
       - name: Check generated interfaces
@@ -26,4 +27,21 @@ jobs:
           test -z "$(git ls-files --others --exclude-standard -- ':(glob)**/pkg.generated.mbti')"
       - run: moon build --target wasm
       - run: moon build --target native
-      - run: moon test --target native --deny-warn
+      - run: moon test --target wasm --deny-warn
+      - name: Two MoonBit peers on loopback
+        run: moon run --target native --deny-warn cmd/demo
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Cross-check both codecs
+        run: |
+          moon run --target wasm --deny-warn examples/vectors > vectors.tmp
+          diff -u tests/fixtures/frames.txt vectors.tmp
+          mvn -B -ntp -q -f tests/oracle/java/pom.xml compile exec:java -Dexec.mainClass=Vectors "-Dexec.args=$PWD/vectors.tmp"
+      - name: MoonBit client against rsocket-java
+        run: |
+          client="$PWD/_build/native/debug/build/cmd/demo/demo"
+          if [ -x "$client.exe" ]; then client="$client.exe"; fi
+          test -x "$client"
+          mvn -B -ntp -q -f tests/oracle/java/pom.xml compile exec:java -Dexec.mainClass=Interop "-Dexec.args=$client"

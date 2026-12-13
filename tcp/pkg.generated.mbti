@@ -1,0 +1,34 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "chihuan373/MoonRSocket/tcp"
+
+import {
+  "chihuan373/MoonRSocket",
+  "chihuan373/MoonRSocket/wire",
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub async fn accept(@socket.TcpServer, limits? : @MoonRSocket.Limits) -> Connection
+
+pub async fn connect(@socket.Addr, params? : @wire.SetupParams, limits? : @MoonRSocket.Limits) -> Connection
+
+// Errors
+#derive(@debug.Debug)
+pub(all) suberror TransportError {
+  ClosedConnection
+  PendingLimit
+}
+
+// Types and methods
+pub struct Connection {
+  session : @MoonRSocket.Session
+  // private fields
+}
+pub async fn Connection::dispatch(Self, Array[@MoonRSocket.Action]) -> Unit
+pub async fn Connection::poll(Self) -> @MoonRSocket.Event
+pub fn Connection::shutdown(Self) -> Unit
+
+// Type aliases
+
+// Traits

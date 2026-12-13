@@ -1,6 +1,7 @@
 ///|
 fn emit(name : String, f : @wire.Frame) -> Unit raise {
   let body = @wire.encode_frame(f)
+  guard @wire.decode_frame(body) == f else { fail(name) }
   let tcp = @wire.wrap(body)
   println("\{name} \{@hex.encode(body)} \{@hex.encode(tcp)}")
 }

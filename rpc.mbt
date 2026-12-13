@@ -77,6 +77,9 @@ fn Session::accept_request(
   p : @wire.Payload,
   stream : Stream,
 ) -> Array[Action] {
+  if self.streams.get(id) is Some(_) {
+    return []
+  }
   if self.is_client || !@ids.fresh_client_id(self.last_peer, id) {
     return self.end_session(0x101, b"invalid request stream id", true)
   }
@@ -115,12 +118,7 @@ fn Session::incoming_next(
     }
   }
   self.streams.remove(id)
-  if !last {
-    return [
-      Send(Failure(id, 0x204, b"expected final response")),
-      Deliver(Failed(id, 0x204, b"expected final response")),
-    ]
-  }
+  // A unary PAYLOAD implies completion even if the peer omits the flag.
   [Deliver(Next(id, p)), Deliver(Completed(id))]
 }
 
