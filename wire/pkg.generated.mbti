@@ -30,6 +30,7 @@ pub(all) suberror FrameError {
 pub(all) enum Frame {
   Setup(SetupParams)
   Keepalive(Bool, Int64, Bytes)
+  MetadataPush(Bytes)
   Failure(Int32, Int32, Bytes)
   Cancel(Int32)
   RequestStream(Int32, Int32, Payload)

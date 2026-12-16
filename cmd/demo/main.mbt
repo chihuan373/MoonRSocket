@@ -9,6 +9,12 @@ async fn exercise(addr : @socket.Addr) -> Unit {
   let expected = [b"A", b"B", b"C", b"D"]
   for i in 0..<4 {
     if i == 2 {
+      c.dispatch(session.metadata_push(b"region=cn"))
+      guard c.poll() is MetadataPushed(b"schema=2") &&
+        session.active_count() == 1 else {
+        fail("server metadata")
+      }
+      println("stream 0: METADATA_PUSH sent region=cn, received schema=2")
       let (rpc, actions) = session.request_response(@wire.payload(b"ping"))
       c.dispatch(actions)
       guard c.poll() is Next(other, p) && other == rpc && p.data == b"pong" else {
@@ -70,6 +76,10 @@ async fn serve(listener : @socket.TcpServer) -> Unit {
     e => raise e
   }
   guard blocked else { fail("third item bypassed backpressure") }
+  guard s.poll() is MetadataPushed(b"region=cn") && session.active_count() == 1 else {
+    fail("client metadata")
+  }
+  s.dispatch(session.metadata_push(b"schema=2"))
   guard s.poll() is Requested(3, q) && q.data == b"ping" else { fail("ping") }
   s.dispatch(session.try_next(3, @wire.payload(b"pong")))
   guard s.poll() is Granted(1, 2) else { fail("credit") }

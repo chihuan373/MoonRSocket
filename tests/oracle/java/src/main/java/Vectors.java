@@ -75,6 +75,11 @@ public final class Vectors {
         });
         vector("error", ErrorFrameCodec.encode(ALLOC,3,new io.rsocket.exceptions.ApplicationErrorException("bad")),
                 b -> check(ErrorFrameCodec.errorCode(b)==0x201 && "bad".equals(ErrorFrameCodec.dataUtf8(b))));
+        vector("metadata-push", MetadataPushFrameCodec.encode(ALLOC,bytes("00ff01")), b -> {
+            check(FrameHeaderCodec.streamId(b)==0 && FrameHeaderCodec.hasMetadata(b));
+            check(FrameHeaderCodec.nativeFrameType(b)==FrameType.METADATA_PUSH);
+            check("00ff01".equals(ByteBufUtil.hexDump(MetadataPushFrameCodec.metadata(b))));
+        });
         if (input != null) check(input.size()==rows.size());
         rows.forEach(System.out::println);
     }

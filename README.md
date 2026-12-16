@@ -1,6 +1,10 @@
 # MoonRSocket
 
-A MoonBit implementation of a bounded [RSocket 1.0](https://github.com/rsocket/rsocket/blob/0f6e5554a5f9abbb1c6c7ec2138d2f3e0ab280e8/Protocol.md) subset, licensed under Apache-2.0.
+MoonRSocket is an independent MoonBit implementation of [RSocket 1.0](https://github.com/rsocket/rsocket/blob/0f6e5554a5f9abbb1c6c7ec2138d2f3e0ab280e8/Protocol.md) over TCP, licensed under Apache-2.0.
+
+**终验目标是完整符合 RSocket 1.0 协议。** 当前已支持连接级元数据推送（`METADATA_PUSH`）、请求响应和流式请求。订阅暂停时，双方仍可在流 0 发送元数据。其余能力的实现进度和终验用例见[协议符合性表](docs/compatibility.md#conformance-target)。
+
+The final target is full RSocket 1.0 protocol conformance. This version implements a subset. See [current support and remaining tests](docs/compatibility.md#conformance-target).
 
 ## Try a real TCP stream
 
@@ -13,6 +17,16 @@ moon run --target native --deny-warn cmd/demo
 The demo binds only to 127.0.0.1 on a dynamic port. A subscriber requests two items from A–E. The producer checks that C is blocked. A separate RPC returns pong on stream 3. Two more credits allow C and D, then the subscriber cancels before E. Two further calls check empty completion and a stream-local failure. Both ends assert zero remaining streams. Any mismatch fails the command.
 
 For a replay without a C compiler, run `moon run --target wasm examples/replay` to recover two frames across a split TCP prefix. The protocol and tests need no running service.
+
+## Connection metadata
+
+Either peer can call `session.metadata_push(bytes)` after setup and dispatch the returned action. The other peer receives one `MetadataPushed(bytes)` event. The demo prints this line between B and the concurrent RPC:
+
+```text
+stream 0: METADATA_PUSH sent region=cn, received schema=2
+```
+
+These are two independent notifications chosen by the applications. RSocket sends no acknowledgement. The demo runs against both a MoonBit responder and [rsocket-java](tests/interop/README.md). See the [session tests](metadata_push_wbtest.mbt) for stream isolation and limits.
 
 ## Using the library
 

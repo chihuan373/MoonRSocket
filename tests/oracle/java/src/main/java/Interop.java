@@ -17,7 +17,19 @@ public final class Interop {
         var sent = new AtomicInteger();
         var cancelled = new CountDownLatch(1);
         var calls = new AtomicInteger();
-        RSocket handler = new RSocket() {
+        var pushes = new AtomicInteger();
+        SocketAcceptor acceptor = (setup, peer) -> Mono.just(new RSocket() {
+            @Override public Mono<Void> metadataPush(Payload p) {
+                try {
+                    if (!p.hasMetadata() || !"region=cn".equals(p.getMetadataUtf8())
+                            || p.data().isReadable() || sent.get()!=2 || pushes.incrementAndGet()!=1)
+                        return Mono.error(new AssertionError("unexpected connection metadata"));
+                } finally {
+                    p.release();
+                }
+                // Independent application notification, not a protocol acknowledgement.
+                return peer.metadataPush(DefaultPayload.create("", "schema=2"));
+            }
             @Override public Flux<Payload> requestStream(Payload p) {
                 String topic = p.getDataUtf8();
                 p.release();
@@ -39,8 +51,8 @@ public final class Interop {
                     default -> Mono.error(new IllegalArgumentException(value));
                 };
             }
-        };
-        var server = RSocketServer.create(SocketAcceptor.with(handler))
+        });
+        var server = RSocketServer.create(acceptor)
                 .bindNow(TcpServerTransport.create("127.0.0.1",0));
         try {
             var demo = Path.of(args[0]).toAbsolutePath();
@@ -52,8 +64,9 @@ public final class Interop {
             } finally {
                 if (process.isAlive()) process.destroyForcibly();
             }
-            if (!cancelled.await(3,TimeUnit.SECONDS) || sent.get()!=4 || calls.get()!=3)
+            if (!cancelled.await(3,TimeUnit.SECONDS) || sent.get()!=4 || calls.get()!=3 || pushes.get()!=1)
                 throw new AssertionError("sent="+sent+" calls="+calls+" cancel="+cancelled.getCount());
+            System.out.println("rsocket-java 1.1.5: METADATA_PUSH received region=cn, sent schema=2");
             System.out.println("rsocket-java 1.1.5: 4/5 items sent, CANCEL observed, 3 unary calls verified");
         } finally {
             server.dispose();

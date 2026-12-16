@@ -17,6 +17,7 @@ pub fn payload(data : Bytes, metadata? : Bytes) -> Payload {
 pub(all) enum Frame {
   Setup(SetupParams)
   Keepalive(Bool, Int64, Bytes)
+  MetadataPush(Bytes)
   Failure(Int32, Int32, Bytes)
   Cancel(Int32)
   RequestStream(Int32, Int32, Payload)
@@ -75,13 +76,18 @@ fn put24(out : @buffer.Buffer, n : Int32) -> Unit {
 }
 
 ///|
+fn connection_only(tag : Int32) -> Bool {
+  tag == 1 || tag == 3 || tag == 12
+}
+
+///|
 fn head(
   out : @buffer.Buffer,
   id : Int32,
   tag : Int32,
   flags : Int32,
 ) -> Unit raise FrameError {
-  if id < 0 || (id == 0 && tag != 1 && tag != 3 && tag != 11) {
+  if id < 0 || (tag != 11 && (id == 0) != connection_only(tag)) {
     raise Invalid("stream_id", 0)
   }
   out.write_int_be(id)
@@ -129,6 +135,12 @@ pub fn encode_frame(frame : Frame) -> Bytes raise FrameError {
       head(out, 0, 3, if reply { 0x80 } else { 0 })
       out.write_int64_be(pos)
       out.write_bytesview(data)
+    }
+    MetadataPush(metadata) => {
+      // METADATA_PUSH carries only metadata, with no 24-bit metadata length.
+      check_size(6 + metadata.length(), 0xffffff)
+      head(out, 0, 12, 0x100)
+      out.write_bytesview(metadata)
     }
     Failure(id, code, data) => {
       head(out, id, 11, 0)
@@ -186,9 +198,10 @@ pub fn decode_frame(b : Bytes) -> Frame raise FrameError {
   let id = read32(b, 0)
   let tag = b[4].to_int() >> 2
   let flags = ((b[4].to_int() & 3) << 8) | b[5].to_int()
+  // Accept late CANCEL/PAYLOAD on ID 0 so the session can ignore them.
   if id < 0 ||
-    (id == 0 && tag != 1 && tag != 3 && tag != 9 && tag != 10 && tag != 11) ||
-    (id != 0 && (tag == 1 || tag == 3)) {
+    (id == 0 && !connection_only(tag) && tag != 9 && tag != 10 && tag != 11) ||
+    (id != 0 && connection_only(tag)) {
     raise Invalid("stream_id", 0)
   }
   // Flags not defined by the frame type are ignored. COMPLETE overrides FOLLOWS.
@@ -208,6 +221,12 @@ pub fn decode_frame(b : Bytes) -> Frame raise FrameError {
         raise Invalid("position", 6)
       }
       Keepalive((flags & 0x80) != 0, position, b[14:].to_owned())
+    }
+    12 => {
+      if (flags & 0x100) == 0 {
+        raise Invalid("metadata_flag", 4)
+      }
+      MetadataPush(b[6:].to_owned())
     }
     11 => {
       require(b, 6, 4, "error_code")

@@ -9,6 +9,7 @@ pub(all) enum Event {
   Completed(Int32)
   Failed(Int32, Int32, Bytes)
   Ready(@wire.SetupParams)
+  MetadataPushed(Bytes)
   Closed(Int32, Bytes)
 }
 
@@ -177,6 +178,23 @@ pub fn Session::tick(
 }
 
 ///|
+/// Either peer can notify the connection without allocating a stream or credit.
+pub fn Session::metadata_push(
+  self : Session,
+  metadata : Bytes,
+) -> Array[Action] raise SessionError {
+  if !self.is_open() {
+    raise BadState
+  }
+  if metadata.length() > self.limits.max_frame - 6 {
+    raise InvalidPayload
+  }
+  let frame = @wire.Frame::MetadataPush(metadata)
+  self.validate_outbound(frame)
+  [Send(frame)]
+}
+
+///|
 pub fn Session::receive(self : Session, f : @wire.Frame) -> Array[Action] {
   if self.phase == Ended {
     return []
@@ -215,6 +233,7 @@ pub fn Session::receive(self : Session, f : @wire.Frame) -> Array[Action] {
       }
     }
     Setup(_) => []
+    MetadataPush(bytes) => [Deliver(MetadataPushed(bytes))]
     Cancel(id) =>
       if !self.is_client && self.streams.remove_and_get(id) is Some(_) {
         [Deliver(Cancelled(id))]
@@ -260,12 +279,7 @@ pub fn Session::receive_bytes(self : Session, b : Bytes) -> Array[Action] {
       (kind == 12 && (b[0] != 0 || b[1] != 0 || b[2] != 0 || b[3] != 0)) {
       return []
     }
-    if kind == 2 ||
-      kind == 5 ||
-      kind == 7 ||
-      kind == 12 ||
-      kind == 13 ||
-      kind == 14 {
+    if kind == 2 || kind == 5 || kind == 7 || kind == 13 || kind == 14 {
       if (b[4].to_int() & 2) != 0 {
         return []
       }

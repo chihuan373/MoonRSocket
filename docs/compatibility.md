@@ -4,6 +4,7 @@ MoonRSocket implements a client-initiated subset of [RSocket 1.0](https://github
 
 | Operation | Supported behavior | Regression evidence |
 | --- | --- | --- |
+| METADATA_PUSH | Either endpoint sends opaque bytes on stream 0. No stream allocation, demand change or automatic reply. | [Wire format](../wire/frame_test.mbt), [session isolation](../metadata_push_wbtest.mbt), [Java interop](../tests/interop/README.md) |
 | Envelope | Big-endian, 3-byte length excluding itself, 6-byte header. Validate before accepting a body. | [All split points, multiple frames, EOF, length cap](../wire/tcp_framer_test.mbt) |
 | Setup | Version 1.0, opaque initial payload, ASCII MIME names, no acknowledgement. Unsupported lease/resume options reject setup. | [Handshake and controlled time](../session_wbtest.mbt) |
 | KEEPALIVE | Respond once with echoed bytes, no resumption position. Client sends periodic requests. | [Idle TCP and partial reads](../tcp/connection_wbtest.mbt) |
@@ -20,6 +21,26 @@ The framer retains at most one partial frame, with a default 1 MiB body cap (pro
 
 The default active limit is 128 streams per connection. A request rejected by the remote capacity limit receives REJECTED (0x202). Pending output is serialized, with one packet in flight and a default 4 MiB packet budget including the TCP prefix. The native writer submits at most 16 KiB at once. A local payload over the frame cap raises InvalidPayload. A credit shortage or a packet exceeding the pending budget raises WouldBlock without consuming credit. A grant only remedies a credit shortage. Once a send has been accepted, transport failure closes the session rather than replaying the item.
 
-## Out of scope
+## Conformance target
 
-No channels, fire-and-forget, reverse requests, resumption, lease, protocol fragment assembly, metadata push, composite metadata interpretation, transparent reconnect, TLS or WebSocket adapter. TCP segmentation is handled independently of protocol fragmentation. Use a trusted loopback test environment for the plaintext examples. No production performance claim.
+**终验目标是完整符合 RSocket 1.0 协议。** 当前的双向元数据推送已在 TCP 上实测。终验将逐条核对规范要求，补齐下表中的缺项，并公开测试结果与差异。当前版本尚未达到完整符合性。
+
+The final goal is full RSocket 1.0 conformance over TCP. Each applicable protocol requirement will be mapped to executable tests.
+
+| Area | Current support | Final acceptance checks |
+| --- | --- | --- |
+| Connection metadata | Bidirectional `METADATA_PUSH` on TCP, including Java interop | Repeat with a Java client and MoonBit server. Interleave pushes, cancellation and multiple paused streams. Verify exact bytes and unchanged demand. |
+| Interactions | Client-initiated request-response and request-stream | Add fire-and-forget, request-channel and requests initiated by either peer. Verify stream ID parity, independent demand and half-close in both directions. |
+| Framing | TCP segmentation and coalescing | Add protocol fragmentation and bounded reassembly. Interleave fragments, cancel mid-message and account for one credit per logical payload. |
+| Connection lifecycle | SETUP, KEEPALIVE and connection errors | Add LEASE and optional RESUME/RESUME_OK. Test lease expiry and exhaustion, resume positions, replay, rejection and cleanup. |
+| Extensions and exceptions | Unknown ignorable frames skipped, partial handling of unexpected frames | Check EXT, IGNORE, reserved flags, invalid sequences, error codes and stream vs. connection termination against the specification. |
+
+### Connection-level metadata on the wire
+
+The [METADATA_PUSH frame](https://github.com/rsocket/rsocket/blob/0f6e5554a5f9abbb1c6c7ec2138d2f3e0ab280e8/Protocol.md#frame-metadata-push) has type `0x0C`, stream ID 0 and M set. The entire body after the six-byte header is metadata. There is no metadata length field or data section. The TCP envelope still carries its three-byte frame length.
+
+The [Java fixture](../tests/fixtures/frames.txt) encodes bytes `00 ff 01` as `00 00 09 | 00 00 00 00 31 00 | 00 ff 01`. The session ignores pushes with nonzero stream IDs. The standalone decoder rejects those frames so they cannot be delivered as connection events.
+
+### Application and transport boundaries
+
+Business routing, application serialization, TLS and additional transports such as WebSocket are outside the protocol implementation. The plaintext examples use trusted loopback only.

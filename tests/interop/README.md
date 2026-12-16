@@ -5,6 +5,8 @@ Requires JDK 17, Maven 3.9, MoonBit and a C compiler. Maven resolves the two Apa
 1. Run the [codec cross-check](../../README.md#codec-cross-check). Each line in [frames.txt](../fixtures/frames.txt) is a case name, unprefixed frame hex and complete TCP hex. [Vectors.java](../oracle/java/src/main/java/Vectors.java) builds these with the official frame codecs and FrameLengthCodec. With the MoonBit output as its argument it compares each row, checks the prefix, and decodes the received fields. The [MoonBit generator](../../examples/vectors/main.mbt) independently encodes and decodes the same cases. Differences fail at the first mismatching row.
 2. Run [Interop.java](../oracle/java/src/main/java/Interop.java) as follows. It binds a Java server to an ephemeral loopback port and launches the executable with that port. The child has a 15-second deadline. The Java process checks item counts at the paused RPC and at cancellation, independently observes CANCEL and verifies three unary calls. A blocked stream must not prevent the RPC from completing.
 
+While the subscription has no remaining credit, the MoonBit client pushes `region=cn` on stream 0. The Java handler validates the metadata and empty data section, then sends its own push with `schema=2`. The client checks the event before it issues the concurrent RPC. This ordering belongs to the test application. No protocol acknowledgement is required.
+
 ### POSIX shell
 
 ```sh
@@ -27,6 +29,7 @@ mvn.cmd -q -f tests/oracle/java/pom.xml compile exec:java "-Dexec.mainClass=Inte
 ### Expected independent confirmation
 
 ```text
+rsocket-java 1.1.5: METADATA_PUSH received region=cn, sent schema=2
 rsocket-java 1.1.5: 4/5 items sent, CANCEL observed, 3 unary calls verified
 ```
 

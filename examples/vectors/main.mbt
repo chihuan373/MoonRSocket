@@ -26,5 +26,6 @@ fn main {
     emit("complete", Complete(1))
     emit("cancel", Cancel(1))
     emit("error", Failure(3, 0x201, b"bad"))
+    emit("metadata-push", MetadataPush(b"\x00\xff\x01"))
   })
 }

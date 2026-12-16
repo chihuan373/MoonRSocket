@@ -45,6 +45,7 @@ pub(all) enum Event {
   Completed(Int32)
   Failed(Int32, Int32, Bytes)
   Ready(@wire.SetupParams)
+  MetadataPushed(Bytes)
   Closed(Int32, Bytes)
 }
 
@@ -65,6 +66,7 @@ pub fn Session::complete(Self, Int32) -> Array[Action] raise SessionError
 pub fn Session::fail(Self, Int32, Bytes) -> Array[Action] raise SessionError
 pub fn Session::is_closed(Self) -> Bool
 pub fn Session::is_open(Self) -> Bool
+pub fn Session::metadata_push(Self, Bytes) -> Array[Action] raise SessionError
 pub fn Session::next_wakeup_ms(Self) -> Int32
 pub fn Session::receive(Self, @wire.Frame) -> Array[Action]
 pub fn Session::receive_bytes(Self, Bytes) -> Array[Action]
