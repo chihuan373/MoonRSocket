@@ -34,7 +34,7 @@ pub fn Session::cancel(
   self : Session,
   id : Int32,
 ) -> Array[Action] raise SessionError {
-  if !self.is_client || !self.is_open() {
+  if !self.local_id(id) || !self.is_open() {
     raise BadState
   }
   if self.streams.remove_and_get(id) is None {

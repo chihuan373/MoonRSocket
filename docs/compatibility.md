@@ -1,6 +1,6 @@
 # Interoperability profile
 
-MoonRSocket implements a client-initiated subset of [RSocket 1.0](https://github.com/rsocket/rsocket/blob/0f6e5554a5f9abbb1c6c7ec2138d2f3e0ab280e8/Protocol.md) over TCP. Both roles are available in MoonBit. The external interop test covers a MoonBit client and a Java responder.
+MoonRSocket implements a subset of [RSocket 1.0](https://github.com/rsocket/rsocket/blob/0f6e5554a5f9abbb1c6c7ec2138d2f3e0ab280e8/Protocol.md) over TCP. Both roles are available in MoonBit. The external interop test covers a MoonBit client and a Java responder.
 
 | Operation | Supported behavior | Regression evidence |
 | --- | --- | --- |
@@ -8,7 +8,7 @@ MoonRSocket implements a client-initiated subset of [RSocket 1.0](https://github
 | Envelope | Big-endian, 3-byte length excluding itself, 6-byte header. Validate before accepting a body. | [All split points, multiple frames, EOF, length cap](../wire/tcp_framer_test.mbt) |
 | Setup | Version 1.0, opaque initial payload, ASCII MIME names, no acknowledgement. Unsupported lease/resume options reject setup. | [Handshake and controlled time](../session_wbtest.mbt) |
 | KEEPALIVE | Respond once with echoed bytes, no resumption position. Client sends periodic requests. | [Idle TCP and partial reads](../tcp/connection_wbtest.mbt) |
-| Request-response | One payload or empty complete, cancellation or error. IDs start at 1 and increase by 2. Unknown late terminal frames are ignored. | [Out-of-order RPC](../rpc_wbtest.mbt) |
+| Request-response | One payload or empty complete, cancellation or error. Client IDs start at 1 and server IDs at 2. Both increase by 2. Unknown late terminal frames are ignored. | [Out-of-order RPC](../rpc_wbtest.mbt) |
 | Request-stream | Positive 31-bit grants, checked 64-bit accumulation, independent credit per stream. No payload retained when blocked. | [Demand and overflow](../demand_wbtest.mbt) |
 | Cancellation | Terminate immediately. A racing final item cannot reopen a stream. Duplicate active requests are ignored. | [Races, capacity and cleanup](../lifecycle_wbtest.mbt) |
 | Unexpected input | Reserved flags ignored. COMPLETE overrides FOLLOWS. A unary item implicitly completes. Unsupported non-ignorable frames fail closed. | [Protocol exceptions](../interop_wbtest.mbt) |
@@ -30,7 +30,7 @@ The final goal is full RSocket 1.0 conformance over TCP. Each applicable protoco
 | Area | Current support | Final acceptance checks |
 | --- | --- | --- |
 | Connection metadata | Bidirectional `METADATA_PUSH` on TCP, including Java interop | Repeat with a Java client and MoonBit server. Interleave pushes, cancellation and multiple paused streams. Verify exact bytes and unchanged demand. |
-| Interactions | Client-initiated request-response and request-stream | Add fire-and-forget, request-channel and requests initiated by either peer. Verify stream ID parity, independent demand and half-close in both directions. |
+| Interactions | Either peer can initiate request-response and request-stream | Add fire-and-forget, request-channel and test both roles with Java. Verify stream ID parity, independent demand and half-close in both directions. |
 | Framing | TCP segmentation and coalescing | Add protocol fragmentation and bounded reassembly. Interleave fragments, cancel mid-message and account for one credit per logical payload. |
 | Connection lifecycle | SETUP, KEEPALIVE and connection errors | Add LEASE and optional RESUME/RESUME_OK. Test lease expiry and exhaustion, resume positions, replay, rejection and cleanup. |
 | Extensions and exceptions | Unknown ignorable frames skipped, partial handling of unexpected frames | Check EXT, IGNORE, reserved flags, invalid sequences, error codes and stream vs. connection termination against the specification. |

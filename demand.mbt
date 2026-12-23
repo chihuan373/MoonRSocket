@@ -5,7 +5,7 @@ pub fn Session::request_n(
   id : Int32,
   n : Int32,
 ) -> Array[Action] raise SessionError {
-  if !self.is_open() || !self.is_client {
+  if !self.is_open() || !self.local_id(id) {
     raise BadState
   }
   guard self.streams.get(id) is Some(Many(current)) else {
@@ -18,7 +18,7 @@ pub fn Session::request_n(
 
 ///|
 fn Session::grant(self : Session, id : Int32, n : Int32) -> Array[Action] {
-  guard !self.is_client && self.streams.get(id) is Some(Many(current)) else {
+  guard !self.local_id(id) && self.streams.get(id) is Some(Many(current)) else {
     return []
   }
   guard @flow.add(current, n) is Some(next) else {

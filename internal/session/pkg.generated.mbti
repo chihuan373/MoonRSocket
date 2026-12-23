@@ -2,7 +2,7 @@
 package "chihuan373/MoonRSocket/internal/session"
 
 // Values
-pub fn fresh_client_id(Int32, Int32) -> Bool
+pub fn owned_by(Bool, Int32) -> Bool
 
 // Errors
 

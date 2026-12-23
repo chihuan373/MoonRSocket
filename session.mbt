@@ -71,7 +71,11 @@ fn create(
     limits,
     confirmed: false,
     streams: {},
-    next_id: 1L,
+    next_id: if is_client {
+      1L
+    } else {
+      2L
+    },
     last_peer: 0,
     phase: Fresh,
     now: 0L,
@@ -235,7 +239,7 @@ pub fn Session::receive(self : Session, f : @wire.Frame) -> Array[Action] {
     Setup(_) => []
     MetadataPush(bytes) => [Deliver(MetadataPushed(bytes))]
     Cancel(id) =>
-      if !self.is_client && self.streams.remove_and_get(id) is Some(_) {
+      if !self.local_id(id) && self.streams.remove_and_get(id) is Some(_) {
         [Deliver(Cancelled(id))]
       } else {
         []
@@ -250,7 +254,7 @@ pub fn Session::receive(self : Session, f : @wire.Frame) -> Array[Action] {
     RequestN(id, n) => self.grant(id, n)
     Next(id, p, last) => self.incoming_next(id, p, last)
     Complete(id) =>
-      if self.is_client && self.streams.remove_and_get(id) is Some(_) {
+      if self.local_id(id) && self.streams.remove_and_get(id) is Some(_) {
         [Deliver(Completed(id))]
       } else {
         []

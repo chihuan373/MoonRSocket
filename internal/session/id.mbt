@@ -1,5 +1,5 @@
 ///|
-/// A client may skip IDs, but this profile never reuses one on an active connection.
-pub fn fresh_client_id(previous : Int32, id : Int32) -> Bool {
-  id > previous && id % 2 == 1
+/// Parity belongs to the endpoint opening a stream, regardless of who set up TCP.
+pub fn owned_by(client : Bool, id : Int32) -> Bool {
+  id > 0 && (id % 2 == 1) == client
 }

@@ -51,3 +51,26 @@ test "invalid peer ids close the connection and exhausted IDs never wrap" {
   )
   assert_true(s.is_closed())
 }
+
+///|
+test "simultaneous initiators use separate sequences and independent demand" {
+  let (c, s) = pair()
+  let p = @wire.payload(b"both")
+  let (odd, a) = c.request_response(p)
+  let (even, b) = s.request_stream(p, 1)
+  assert_eq((odd, even), (1, 2))
+  assert_true(transfer(c, b) is [Deliver(Subscribed(2, 1, _))])
+  assert_true(transfer(s, a) is [Deliver(Requested(1, _))])
+  assert_true(transfer(s, c.try_next(2, p)) is [Deliver(Next(2, _))])
+  assert_true(transfer(c, s.request_n(2, 3)) is [Deliver(Granted(2, 3))])
+  assert_true(
+    transfer(c, s.try_next(1, p))
+    is [Deliver(Next(1, _)), Deliver(Completed(1))],
+  )
+  assert_true(transfer(c, s.cancel(2)) is [Deliver(Cancelled(2))])
+  assert_eq((c.active_count(), s.active_count()), (0, 0))
+  assert_eq(s.request_response(p).0, 4)
+  assert_true(
+    c.receive(RequestResponse(3, p)) is [Send(Failure(0, 0x101, _)), ..],
+  )
+}

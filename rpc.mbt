@@ -5,6 +5,11 @@ priv enum Stream {
 }
 
 ///|
+fn Session::local_id(self : Session, id : Int32) -> Bool {
+  @ids.owned_by(self.is_client, id)
+}
+
+///|
 pub fn Session::active_count(self : Session) -> Int32 {
   self.streams.length()
 }
@@ -50,7 +55,7 @@ fn Session::open_request(
   p : @wire.Payload,
   stream : Stream,
 ) -> (Int32, Array[Action]) raise SessionError {
-  if !self.is_client || !self.is_open() {
+  if !self.is_open() {
     raise BadState
   }
   if self.active_count() >= self.limits.max_streams {
@@ -80,7 +85,7 @@ fn Session::accept_request(
   if self.streams.get(id) is Some(_) {
     return []
   }
-  if self.is_client || !@ids.fresh_client_id(self.last_peer, id) {
+  if self.local_id(id) || id <= self.last_peer {
     return self.end_session(0x101, b"invalid request stream id", true)
   }
   self.last_peer = id
@@ -101,7 +106,7 @@ fn Session::incoming_next(
   p : @wire.Payload,
   last : Bool,
 ) -> Array[Action] {
-  guard self.is_client && self.streams.get(id) is Some(stream) else {
+  guard self.local_id(id) && self.streams.get(id) is Some(stream) else {
     return []
   }
   if stream is Many(n) {
@@ -124,7 +129,7 @@ fn Session::incoming_next(
 
 ///|
 fn Session::responder(self : Session, id : Int32) -> Stream raise SessionError {
-  if !self.is_open() || self.is_client {
+  if !self.is_open() || self.local_id(id) {
     raise BadState
   }
   guard self.streams.get(id) is Some(stream) else { raise UnknownStream(id) }
