@@ -74,3 +74,18 @@ test "simultaneous initiators use separate sequences and independent demand" {
     c.receive(RequestResponse(3, p)) is [Send(Failure(0, 0x101, _)), ..],
   )
 }
+
+///|
+test "one-way notifications carry metadata, consume ids and never occupy a reply slot" {
+  let (c, s) = pair()
+  let p = @wire.payload(b"data", metadata=b"m")
+  for (sender, receiver, first) in [(c, s, 1), (s, c, 2)] {
+    let (id, actions) = sender.fire_and_forget(p)
+    assert_eq(id, first)
+    assert_true(transfer(receiver, actions) == [Deliver(Notification(id, p))])
+    assert_true((Some(receiver.complete(id)) catch { _ => None }) is None)
+    assert_true(sender.receive(Complete(id)).is_empty())
+    assert_eq((sender.active_count(), receiver.active_count()), (0, 0))
+    assert_eq(sender.fire_and_forget(p).0, first + 2)
+  }
+}

@@ -40,6 +40,7 @@ pub(all) enum Event {
   Cancelled(Int32)
   Subscribed(Int32, Int32, @wire.Payload)
   Granted(Int32, Int32)
+  Notification(Int32, @wire.Payload)
   Requested(Int32, @wire.Payload)
   Next(Int32, @wire.Payload)
   Completed(Int32)
@@ -64,6 +65,7 @@ pub fn Session::cancel(Self, Int32) -> Array[Action] raise SessionError
 pub fn Session::close(Self) -> Array[Action]
 pub fn Session::complete(Self, Int32) -> Array[Action] raise SessionError
 pub fn Session::fail(Self, Int32, Bytes) -> Array[Action] raise SessionError
+pub fn Session::fire_and_forget(Self, @wire.Payload) -> (Int32, Array[Action]) raise SessionError
 pub fn Session::is_closed(Self) -> Bool
 pub fn Session::is_open(Self) -> Bool
 pub fn Session::metadata_push(Self, Bytes) -> Array[Action] raise SessionError

@@ -86,3 +86,7 @@ Use request_stream with a positive initial count. Each try_next consumes one cre
 ## Lifecycle
 
 cancel terminates a request locally. A responder receiving Cancelled should stop the producer. Late terminal frames cannot recreate state. Defaults per connection are 128 active streams, a 1 MiB frame limit and a 4 MiB pending-write budget. A rejected outbound payload does not consume credit. The session returns actions rather than retaining queued application payloads.
+
+## Fire-and-forget
+
+Call `fire_and_forget(payload)` and dispatch the returned actions once. The peer receives `Notification(id, payload)`. Delivery is best effort. Neither endpoint keeps a reply slot.

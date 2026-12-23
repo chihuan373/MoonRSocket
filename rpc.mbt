@@ -1,6 +1,7 @@
 ///|
 priv enum Stream {
   Unary
+  OneWay
   Many(Int64)
 }
 
@@ -50,6 +51,15 @@ pub fn Session::request_stream(
 }
 
 ///|
+/// Ends locally on dispatch. There is no reply or implicit retry.
+pub fn Session::fire_and_forget(
+  self : Session,
+  p : @wire.Payload,
+) -> (Int32, Array[Action]) raise SessionError {
+  self.open_request(p, OneWay)
+}
+
+///|
 fn Session::open_request(
   self : Session,
   p : @wire.Payload,
@@ -58,7 +68,7 @@ fn Session::open_request(
   if !self.is_open() {
     raise BadState
   }
-  if self.active_count() >= self.limits.max_streams {
+  if !(stream is OneWay) && self.active_count() >= self.limits.max_streams {
     raise AtCapacity
   }
   if self.next_id > 2147483647L {
@@ -66,12 +76,15 @@ fn Session::open_request(
   }
   let id = self.next_id.to_int()
   let frame : @wire.Frame = match stream {
+    OneWay => FireAndForget(id, p)
     Unary => RequestResponse(id, p)
     Many(n) => RequestStream(id, n.to_int(), p)
   }
   self.validate_outbound(frame)
   self.next_id += 2L
-  self.streams[id] = stream
+  if !(stream is OneWay) {
+    self.streams[id] = stream
+  }
   (id, [Send(frame)])
 }
 
@@ -89,11 +102,14 @@ fn Session::accept_request(
     return self.end_session(0x101, b"invalid request stream id", true)
   }
   self.last_peer = id
-  if self.active_count() >= self.limits.max_streams {
+  if !(stream is OneWay) && self.active_count() >= self.limits.max_streams {
     return [Send(Failure(id, 0x202, b"busy"))]
   }
-  self.streams[id] = stream
+  if !(stream is OneWay) {
+    self.streams[id] = stream
+  }
   match stream {
+    OneWay => [Deliver(Notification(id, p))]
     Unary => [Deliver(Requested(id, p))]
     Many(n) => [Deliver(Subscribed(id, n.to_int(), p))]
   }
@@ -146,6 +162,7 @@ pub fn Session::try_next(
   let stream = self.responder(id)
   let final_item = last.unwrap_or(stream is Unary)
   match stream {
+    OneWay => raise BadState
     Unary => if !final_item { raise BadState }
     Many(0L) => raise WouldBlock
     Many(_) => ()

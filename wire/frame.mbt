@@ -22,6 +22,7 @@ pub(all) enum Frame {
   Cancel(Int32)
   RequestStream(Int32, Int32, Payload)
   RequestN(Int32, Int32)
+  FireAndForget(Int32, Payload)
   RequestResponse(Int32, Payload)
   Next(Int32, Payload, Bool)
   Complete(Int32)
@@ -163,6 +164,10 @@ pub fn encode_frame(frame : Frame) -> Bytes raise FrameError {
       head(out, id, 8, 0)
       out.write_int_be(n)
     }
+    FireAndForget(id, p) => {
+      head(out, id, 5, metadata_flag(p))
+      write_content(out, p)
+    }
     RequestResponse(id, p) => {
       head(out, id, 4, metadata_flag(p))
       write_content(out, p)
@@ -206,7 +211,7 @@ pub fn decode_frame(b : Bytes) -> Frame raise FrameError {
   }
   // Flags not defined by the frame type are ignored. COMPLETE overrides FOLLOWS.
   if (flags & 0x80) != 0 &&
-    (tag == 4 || tag == 6 || (tag == 10 && (flags & 0x40) == 0)) {
+    (tag == 4 || tag == 5 || tag == 6 || (tag == 10 && (flags & 0x40) == 0)) {
     raise Unsupported(tag, 5)
   }
   match tag {
@@ -252,6 +257,7 @@ pub fn decode_frame(b : Bytes) -> Frame raise FrameError {
         RequestN(id, n)
       }
     }
+    5 => FireAndForget(id, content(b, 6, flags))
     4 => RequestResponse(id, content(b, 6, flags))
     10 => {
       let last = (flags & 0x40) != 0

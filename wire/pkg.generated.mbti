@@ -35,6 +35,7 @@ pub(all) enum Frame {
   Cancel(Int32)
   RequestStream(Int32, Int32, Payload)
   RequestN(Int32, Int32)
+  FireAndForget(Int32, Payload)
   RequestResponse(Int32, Payload)
   Next(Int32, Payload, Bool)
   Complete(Int32)
