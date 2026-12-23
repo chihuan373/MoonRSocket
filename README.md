@@ -8,7 +8,7 @@ The final target is full RSocket 1.0 protocol conformance. This version implemen
 
 ## Try a real TCP stream
 
-Use a recent MoonBit toolchain (tested with moon 0.1.20261207 and moonc 1.0.0-rc2) and a native C compiler. From the checkout root:
+Use a recent MoonBit toolchain (tested with moon 0.1.20261218 and moonc 1.0.0-rc3) and a native C compiler. From the checkout root:
 
 ```sh
 moon run --target native --deny-warn cmd/demo
