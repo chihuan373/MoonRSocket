@@ -57,9 +57,7 @@ pub(all) struct SetupParams {
   initial : Payload
 }
 
-pub struct TcpFramer {
-  // private fields
-}
+type TcpFramer
 pub fn TcpFramer::feed(Self, BytesView) -> Array[Bytes] raise FrameError
 pub fn TcpFramer::finish(Self) -> Unit raise FrameError
 pub fn TcpFramer::new(max_frame? : Int32) -> Self raise FrameError

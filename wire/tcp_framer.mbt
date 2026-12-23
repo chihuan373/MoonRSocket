@@ -1,10 +1,10 @@
 ///|
 /// Parses just the TCP envelope. Discard the framer on any error.
-pub struct TcpFramer {
-  priv limit : Int32
-  priv buf : @buffer.Buffer
-  priv mut expected : Int32
-  priv mut ended : Bool
+struct TcpFramer {
+  limit : Int32
+  buf : @buffer.Buffer
+  mut expected : Int32
+  mut ended : Bool
 }
 
 ///|
