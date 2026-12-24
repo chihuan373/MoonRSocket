@@ -1,0 +1,7 @@
+import {
+  "chihuan373/MoonRSocket" @rs,
+  "chihuan373/MoonRSocket/wire",
+  "moonbitlang/core/encoding/utf8",
+}
+
+pkgtype(kind: "executable")

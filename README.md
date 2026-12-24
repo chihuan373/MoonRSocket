@@ -2,9 +2,9 @@
 
 MoonRSocket is an independent MoonBit implementation of [RSocket 1.0](https://github.com/rsocket/rsocket/blob/0f6e5554a5f9abbb1c6c7ec2138d2f3e0ab280e8/Protocol.md) over TCP, licensed under Apache-2.0.
 
-**终验目标是完整符合 RSocket 1.0 协议。** 当前已支持连接级元数据推送（`METADATA_PUSH`）、请求响应和流式请求。订阅暂停时，双方仍可在流 0 发送元数据。其余能力的实现进度和终验用例见[协议符合性表](docs/compatibility.md#conformance-target)。
+**终验目标是完整符合 RSocket 1.0 协议。** 已实现四种交互模型、连接级元数据推送（`METADATA_PUSH`）、双端请求、分片、租约与可选会话恢复。参见[中文可运行指南](README.mbt.md)和[协议符合性表](docs/compatibility.md#conformance-target)。
 
-The final target is full RSocket 1.0 protocol conformance. This version implements a subset. See [current support and remaining tests](docs/compatibility.md#conformance-target).
+Both peers can initiate requests. See [executable examples](README.mbt.md), [interoperability evidence and limits](docs/compatibility.md#conformance-target) and [native benchmarks](docs/benchmarks.md).
 
 ## Try a real TCP stream
 
@@ -77,11 +77,11 @@ Create a client or server. Call start once on the client, then feed unprefixed b
 
 ## Unary RPC
 
-Either peer can initiate calls. The client allocates odd IDs and the server even IDs with request_response. Route the resulting Send to the peer. On Requested, the responder can reply with try_next (final by default for unary), complete without data or fail the stream. Match responses by ID rather than arrival order. An application failure leaves other calls alive.
+Either peer can initiate calls. The client allocates odd IDs and the server even IDs with request_response. Route each returned Send in order. On Requested, the responder can reply with try_next (final by default for unary), complete without data or fail the stream. Match responses by ID rather than arrival order. An application failure leaves other calls alive.
 
 ## Streaming
 
-Use request_stream with a positive initial count. Each try_next consumes one credit (non-final by default for streams). WouldBlock leaves ownership with the caller. Resume on Granted after a request_n. A final item costs one credit; a separate complete costs none. Each side maintains a checked 64-bit running balance.
+Use request_stream with a positive initial count. Each try_next consumes one credit (non-final by default for streams). WouldBlock leaves ownership with the caller. Resume on Granted after a request_n. A final item costs one credit. A separate completion costs none. Each side maintains a checked 64-bit running balance.
 
 ## Lifecycle
 
