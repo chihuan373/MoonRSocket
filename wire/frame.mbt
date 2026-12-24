@@ -15,6 +15,7 @@ pub fn payload(data : Bytes, metadata? : Bytes) -> Payload {
 /// The integer in a stream frame is the stream ID.
 #derive(Eq, Debug)
 pub(all) enum Frame {
+  Lease(Int32, Int32, Bytes?)
   Setup(SetupParams)
   Keepalive(Bool, Int64, Bytes)
   MetadataPush(Bytes)
@@ -80,7 +81,7 @@ fn put24(out : @buffer.Buffer, n : Int32) -> Unit {
 
 ///|
 fn connection_only(tag : Int32) -> Bool {
-  tag == 1 || tag == 3 || tag == 12
+  tag == 1 || tag == 2 || tag == 3 || tag == 12
 }
 
 ///|
@@ -127,8 +128,24 @@ fn write_content(out : @buffer.Buffer, p : Payload) -> Unit raise FrameError {
 pub fn encode_frame(frame : Frame) -> Bytes raise FrameError {
   let out = @buffer.Buffer()
   match frame {
+    Lease(ttl, n, m) => {
+      if ttl < 0 || n < 0 {
+        raise Invalid("lease", 6)
+      }
+      head(out, 0, 2, if m is Some(_) { 0x100 } else { 0 })
+      out.write_int_be(ttl)
+      out.write_int_be(n)
+      if m is Some(b) {
+        out.write_bytesview(b)
+      }
+    }
     Setup(s) => {
-      head(out, 0, 1, metadata_flag(s.initial))
+      head(
+        out,
+        0,
+        1,
+        metadata_flag(s.initial) | (if s.lease { 0x40 } else { 0 }),
+      )
       put_setup(out, s)
     }
     Keepalive(reply, pos, data) => {
@@ -230,6 +247,23 @@ pub fn decode_frame(b : Bytes) -> Frame raise FrameError {
   }
   // Flags not defined by the frame type are ignored. COMPLETE overrides FOLLOWS.
   let f : Frame = match tag {
+    2 => {
+      require(b, 6, 8, "lease")
+      let ttl = read32(b, 6)
+      let n = read32(b, 10)
+      if ttl < 0 || n < 0 || ((flags & 0x100) == 0 && b.length() != 14) {
+        raise Invalid("lease", 6)
+      }
+      Lease(
+        ttl,
+        n,
+        if (flags & 0x100) != 0 {
+          Some(b[14:].to_owned())
+        } else {
+          None
+        },
+      )
+    }
     1 => Setup(read_setup(b, flags))
     3 => {
       require(b, 6, 8, "position")

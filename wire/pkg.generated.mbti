@@ -16,7 +16,7 @@ pub fn parts(Frame) -> (Int32, Payload, Bool)?
 
 pub fn payload(Bytes, metadata? : Bytes) -> Payload
 
-pub fn setup_params(interval_ms? : Int32, lifetime_ms? : Int32) -> SetupParams
+pub fn setup_params(lease? : Bool, interval_ms? : Int32, lifetime_ms? : Int32) -> SetupParams
 
 pub fn wrap(Bytes) -> Bytes raise FrameError
 
@@ -37,6 +37,7 @@ pub fn Assembly::start(Frame, Int32) -> Self raise FrameError
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Frame {
+  Lease(Int32, Int32, Bytes?)
   Setup(SetupParams)
   Keepalive(Bool, Int64, Bytes)
   MetadataPush(Bytes)
@@ -60,6 +61,7 @@ pub(all) struct Payload {
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SetupParams {
+  lease : Bool
   major : Int32
   minor : Int32
   interval_ms : Int32

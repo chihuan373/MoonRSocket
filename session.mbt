@@ -10,6 +10,7 @@ pub(all) enum Event {
   Next(Int32, @wire.Payload)
   Completed(Int32)
   Failed(Int32, Int32, Bytes)
+  Leased(Int32, Int32, Bytes?)
   Ready(@wire.SetupParams)
   MetadataPushed(Bytes)
   Closed(Int32, Bytes)
@@ -32,6 +33,7 @@ pub(all) suberror SessionError {
   UnknownStream(Int32)
   InvalidPayload
   IdExhausted
+  NoLease
   BadDemand
   WouldBlock
   AtCapacity
@@ -58,6 +60,8 @@ pub struct Session {
   priv is_client : Bool
   priv mut phase : Phase
   priv mut params : @wire.SetupParams
+  priv inbound : Permit
+  priv outbound : Permit
   priv mut now : Int64
   priv mut last_ping : Int64
   priv mut last_beat : Int64
@@ -84,6 +88,8 @@ fn create(
     },
     last_peer: 0,
     phase: Fresh,
+    inbound: permit(),
+    outbound: permit(),
     now: 0L,
     last_ping: 0L,
     last_beat: 0L,
@@ -134,6 +140,9 @@ pub fn Session::start(
   self.now = now
   self.last_ping = now
   self.last_beat = now
+  if self.params.lease {
+    return [Send(frame), self.initial_lease()]
+  }
   [Send(frame)]
 }
 
@@ -233,6 +242,9 @@ pub fn Session::receive(self : Session, f : @wire.Frame) -> Array[Action] {
     self.params = s
     self.phase = Open
     self.last_beat = self.now
+    if s.lease {
+      return [self.initial_lease(), Deliver(Ready(s))]
+    }
     return [Deliver(Ready(s))]
   }
   self.assemble(f)
@@ -250,6 +262,13 @@ fn Session::handle(self : Session, f : @wire.Frame) -> Array[Action] {
       }
     }
     Fragment(_) => self.end_session(0x101, b"unexpected fragment", true)
+    Lease(ttl, count, metadata) => {
+      if !self.params.lease {
+        return []
+      }
+      self.outbound.reset(self.now, ttl, count)
+      [Deliver(Leased(ttl, count, metadata))]
+    }
     Setup(_) => []
     MetadataPush(bytes) => [Deliver(MetadataPushed(bytes))]
     Cancel(id) =>
@@ -312,7 +331,7 @@ pub fn Session::receive_bytes(self : Session, b : Bytes) -> Array[Action] {
       (kind == 12 && (b[0] != 0 || b[1] != 0 || b[2] != 0 || b[3] != 0)) {
       return []
     }
-    if kind == 2 || kind == 13 || kind == 14 {
+    if kind == 13 || kind == 14 {
       if (b[4].to_int() & 2) != 0 {
         return []
       }

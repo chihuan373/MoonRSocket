@@ -73,7 +73,7 @@ Run `moon run examples/replay`. The first chunk ends mid-prefix and the second f
 
 ## Driving a session
 
-Create a client or server. Call start once on the client, then feed unprefixed bodies with receive_bytes. For trusted frames use receive. Dispatch each returned action in order. Drive tick with monotonic milliseconds from a shared origin per endpoint, including idle periods, and call close on transport loss. SETUP negotiates RSocket 1.0 without leasing or resumption. There is no setup acknowledgement.
+Create a client or server. Call start once on the client, then feed unprefixed bodies with receive_bytes. For trusted frames use receive. Dispatch each returned action in order. Drive tick with monotonic milliseconds from a shared origin per endpoint, including idle periods, and call close on transport loss. Set `lease=true` in `setup_params` for symmetric leases. Both sides initially grant `max_streams` requests for 60 seconds. Renew explicitly with `session.lease(ttl_ms, count)`. A new lease replaces the previous one. Existing streams retain their credit. There is no setup acknowledgement.
 
 ## Unary RPC
 

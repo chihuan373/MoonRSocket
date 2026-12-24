@@ -39,7 +39,7 @@ test "reject incompatible setup and wrong first frame" {
   )
   assert_true(server().receive(Complete(1)) is [Send(Failure(0, 1, _)), ..])
   assert_true(
-    server().receive_bytes(b"\x00\x00\x00\x00\x04\x40")
+    server().receive_bytes(b"\x00\x00\x00\x00\x04\x80")
     is [Send(Failure(0, 2, _)), ..],
   )
   assert_true((Some(client(params=bad).start(0L)) catch { _ => None }) is None)

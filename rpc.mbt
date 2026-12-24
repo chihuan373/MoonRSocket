@@ -83,6 +83,9 @@ fn Session::open_request(
     Many(n) => RequestStream(id, n.to_int(), p)
   }
   let actions = self.outgoing(frame)
+  if self.params.lease && !self.outbound.take(self.now) {
+    raise NoLease
+  }
   self.next_id += 2L
   if !(stream is OneWay) {
     self.streams[id] = stream
