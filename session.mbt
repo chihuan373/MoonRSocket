@@ -238,6 +238,7 @@ pub fn Session::receive(self : Session, f : @wire.Frame) -> Array[Action] {
         []
       }
     }
+    Fragment(_) => self.end_session(0x101, b"unexpected fragment", true)
     Setup(_) => []
     MetadataPush(bytes) => [Deliver(MetadataPushed(bytes))]
     Cancel(id) =>

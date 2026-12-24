@@ -27,6 +27,7 @@ pub(all) enum Frame {
   RequestResponse(Int32, Payload)
   Next(Int32, Payload, Bool)
   Complete(Int32)
+  Fragment(Frame)
 }
 
 ///|
@@ -185,6 +186,15 @@ pub fn encode_frame(frame : Frame) -> Bytes raise FrameError {
       head(out, id, 10, metadata_flag(p) | (if last { 0x60 } else { 0x20 }))
       write_content(out, p)
     }
+    Fragment(first) => {
+      guard parts(first) is Some((_, _, false)) else {
+        raise Invalid("fragment", 5)
+      }
+      let bytes = encode_frame(first)
+      out.write_bytesview(bytes[:5])
+      out.write_byte((bytes[5].to_int() | 0x80).to_byte())
+      out.write_bytesview(bytes[6:])
+    }
     Complete(id) => head(out, id, 10, 0x40)
   }
   check_size(out.length(), 0xffffff)
@@ -219,17 +229,7 @@ pub fn decode_frame(b : Bytes) -> Frame raise FrameError {
     raise Invalid("stream_id", 0)
   }
   // Flags not defined by the frame type are ignored. COMPLETE overrides FOLLOWS.
-  if (flags & 0x80) != 0 &&
-    (
-      tag == 4 ||
-      tag == 5 ||
-      tag == 6 ||
-      tag == 7 ||
-      (tag == 10 && (flags & 0x40) == 0)
-    ) {
-    raise Unsupported(tag, 5)
-  }
-  match tag {
+  let f : Frame = match tag {
     1 => Setup(read_setup(b, flags))
     3 => {
       require(b, 6, 8, "position")
@@ -287,5 +287,10 @@ pub fn decode_frame(b : Bytes) -> Frame raise FrameError {
       }
     }
     _ => raise Unsupported(tag, 4)
+  }
+  if (flags & 0x80) != 0 && parts(f) is Some((_, _, false)) {
+    Fragment(f)
+  } else {
+    f
   }
 }

@@ -10,6 +10,10 @@ pub fn decode_frame(Bytes) -> Frame raise FrameError
 
 pub fn encode_frame(Frame) -> Bytes raise FrameError
 
+pub fn fragment(Frame, Int32, max_parts? : Int32) -> Array[Frame] raise FrameError
+
+pub fn parts(Frame) -> (Int32, Payload, Bool)?
+
 pub fn payload(Bytes, metadata? : Bytes) -> Payload
 
 pub fn setup_params(interval_ms? : Int32, lifetime_ms? : Int32) -> SetupParams
@@ -26,6 +30,11 @@ pub(all) suberror FrameError {
 }
 
 // Types and methods
+type Assembly
+pub fn Assembly::feed(Self, Frame) -> Frame? raise FrameError
+pub fn Assembly::size(Self) -> Int32
+pub fn Assembly::start(Frame, Int32) -> Self raise FrameError
+
 #derive(Eq, @debug.Debug)
 pub(all) enum Frame {
   Setup(SetupParams)
@@ -40,6 +49,7 @@ pub(all) enum Frame {
   RequestResponse(Int32, Payload)
   Next(Int32, Payload, Bool)
   Complete(Int32)
+  Fragment(Frame)
 }
 
 #derive(Eq, @debug.Debug)
