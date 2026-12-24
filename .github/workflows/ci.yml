@@ -46,17 +46,19 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: maven
+          cache-dependency-path: tests/oracle/java/pom.xml
       - name: Cross-check both codecs
         run: |
           moon run --target wasm --deny-warn examples/vectors > vectors.tmp
           diff -u tests/fixtures/frames.txt vectors.tmp
-          mvn -B -ntp -q -f tests/oracle/java/pom.xml compile exec:java -Dexec.mainClass=Vectors "-Dexec.args=$PWD/vectors.tmp"
+          mvn -B -ntp -q -f tests/oracle/java/pom.xml compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java -Dexec.mainClass=Vectors "-Dexec.args=$PWD/vectors.tmp"
       - name: Differential packets and invalid inputs
         run: |
           mkdir -p _build
           moon run --target wasm --deny-warn examples/differential > _build/diff.txt
           head -100 _build/diff.txt | diff -u tests/fixtures/fixed.hex -
-          mvn -B -ntp -q -f tests/oracle/java/pom.xml compile exec:java -Dexec.mainClass=Differential "-Dexec.args=$PWD/_build/diff.txt"
+          mvn -B -ntp -q -f tests/oracle/java/pom.xml compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java -Dexec.mainClass=Differential "-Dexec.args=$PWD/_build/diff.txt"
 
   interop:
     runs-on: ubuntu-24.04
@@ -72,6 +74,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: maven
+          cache-dependency-path: tests/oracle/java/pom.xml
       - run: moon build --target native
       - run: moon test --target native --deny-warn tcp
       - name: Two MoonBit peers on loopback
@@ -81,13 +85,13 @@ jobs:
           client="$PWD/_build/native/debug/build/cmd/demo/demo"
           if [ -x "$client.exe" ]; then client="$client.exe"; fi
           test -x "$client"
-          mvn -B -ntp -q -f tests/oracle/java/pom.xml compile exec:java -Dexec.mainClass=Interop "-Dexec.args=$client"
+          mvn -B -ntp -q -f tests/oracle/java/pom.xml compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java -Dexec.mainClass=Interop "-Dexec.args=$client"
       - name: Four interaction models with both Java roles
         run: |
           peer="$PWD/_build/native/debug/build/cmd/peer/peer"
           if [ -x "$peer.exe" ]; then peer="$peer.exe"; fi
           test -x "$peer"
-          mvn -B -ntp -q -f tests/oracle/java/pom.xml compile exec:java -Dexec.mainClass=Roles "-Dexec.args=$peer"
+          mvn -B -ntp -q -f tests/oracle/java/pom.xml compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java -Dexec.mainClass=Roles "-Dexec.args=$peer"
 
   examples:
     runs-on: ubuntu-24.04
