@@ -34,6 +34,7 @@ pub(all) enum Frame {
   Failure(Int32, Int32, Bytes)
   Cancel(Int32)
   RequestStream(Int32, Int32, Payload)
+  RequestChannel(Int32, Int32, Payload, Bool)
   RequestN(Int32, Int32)
   FireAndForget(Int32, Payload)
   RequestResponse(Int32, Payload)

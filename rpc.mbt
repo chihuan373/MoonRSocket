@@ -3,6 +3,7 @@ priv enum Stream {
   Unary
   OneWay
   Many(Int64)
+  Channel(Duplex)
 }
 
 ///|
@@ -76,6 +77,7 @@ fn Session::open_request(
   }
   let id = self.next_id.to_int()
   let frame : @wire.Frame = match stream {
+    Channel(d) => RequestChannel(id, d.rx.to_int(), p, d.tx_done)
     OneWay => FireAndForget(id, p)
     Unary => RequestResponse(id, p)
     Many(n) => RequestStream(id, n.to_int(), p)
@@ -109,6 +111,14 @@ fn Session::accept_request(
     self.streams[id] = stream
   }
   match stream {
+    Channel(d) => {
+      let a : Array[Action] = []
+      if !d.rx_done {
+        a.push(Send(RequestN(id, 1)))
+      }
+      a.push(Deliver(ChannelOpened(id, d.tx.to_int(), p, d.rx_done)))
+      a
+    }
     OneWay => [Deliver(Notification(id, p))]
     Unary => [Deliver(Requested(id, p))]
     Many(n) => [Deliver(Subscribed(id, n.to_int(), p))]
@@ -122,6 +132,24 @@ fn Session::incoming_next(
   p : @wire.Payload,
   last : Bool,
 ) -> Array[Action] {
+  if self.streams.get(id) is Some(Channel(d)) {
+    if d.rx_done {
+      return []
+    }
+    if d.rx == 0L {
+      self.streams.remove(id)
+      return [
+        Send(Failure(id, 0x204, b"no channel demand")),
+        Deliver(Failed(id, 0x204, b"no channel demand")),
+      ]
+    }
+    d.rx -= 1L
+    if last {
+      self.streams.remove(id)
+      return [Deliver(Next(id, p)), Deliver(Completed(id))]
+    }
+    return [Deliver(Next(id, p))]
+  }
   guard self.local_id(id) && self.streams.get(id) is Some(stream) else {
     return []
   }
@@ -145,7 +173,8 @@ fn Session::incoming_next(
 
 ///|
 fn Session::responder(self : Session, id : Int32) -> Stream raise SessionError {
-  if !self.is_open() || self.local_id(id) {
+  if !self.is_open() ||
+    (self.local_id(id) && !(self.streams.get(id) is Some(Channel(_)))) {
     raise BadState
   }
   guard self.streams.get(id) is Some(stream) else { raise UnknownStream(id) }
@@ -162,6 +191,14 @@ pub fn Session::try_next(
   let stream = self.responder(id)
   let final_item = last.unwrap_or(stream is Unary)
   match stream {
+    Channel(d) => {
+      if d.tx_done {
+        raise BadState
+      }
+      if d.tx == 0L {
+        raise WouldBlock
+      }
+    }
     OneWay => raise BadState
     Unary => if !final_item { raise BadState }
     Many(0L) => raise WouldBlock
@@ -169,6 +206,9 @@ pub fn Session::try_next(
   }
   let frame = @wire.Frame::Next(id, p, final_item)
   self.validate_outbound(frame)
+  if stream is Channel(d) {
+    d.tx -= 1L
+  }
   if final_item {
     self.streams.remove(id)
   } else if stream is Many(n) {

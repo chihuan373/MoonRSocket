@@ -5,6 +5,14 @@ pub fn Session::request_n(
   id : Int32,
   n : Int32,
 ) -> Array[Action] raise SessionError {
+  if self.streams.get(id) is Some(Channel(d)) {
+    if d.rx_done {
+      raise BadState
+    }
+    guard @flow.add(d.rx, n) is Some(next) else { raise BadDemand }
+    d.rx = next
+    return [Send(RequestN(id, n))]
+  }
   if !self.is_open() || !self.local_id(id) {
     raise BadState
   }
@@ -18,6 +26,20 @@ pub fn Session::request_n(
 
 ///|
 fn Session::grant(self : Session, id : Int32, n : Int32) -> Array[Action] {
+  if self.streams.get(id) is Some(Channel(d)) {
+    if d.tx_done {
+      return []
+    }
+    guard @flow.add(d.tx, n) is Some(next) else {
+      self.streams.remove(id)
+      return [
+        Send(Failure(id, 0x204, b"bad demand")),
+        Deliver(Failed(id, 0x204, b"bad demand")),
+      ]
+    }
+    d.tx = next
+    return [Deliver(Granted(id, n))]
+  }
   guard !self.local_id(id) && self.streams.get(id) is Some(Many(current)) else {
     return []
   }

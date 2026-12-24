@@ -5,6 +5,7 @@ pub(all) enum Event {
   Subscribed(Int32, Int32, @wire.Payload)
   Granted(Int32, Int32)
   Notification(Int32, @wire.Payload)
+  ChannelOpened(Int32, Int32, @wire.Payload, Bool)
   Requested(Int32, @wire.Payload)
   Next(Int32, @wire.Payload)
   Completed(Int32)
@@ -247,6 +248,25 @@ pub fn Session::receive(self : Session, f : @wire.Frame) -> Array[Action] {
       }
     FireAndForget(id, p) => self.accept_request(id, p, OneWay)
     RequestResponse(id, p) => self.accept_request(id, p, Unary)
+    RequestChannel(id, n, p, last) => {
+      if n <= 0 {
+        return self.end_session(0x101, b"invalid demand", true)
+      }
+      self.accept_request(
+        id,
+        p,
+        Channel({
+          tx: n.to_int64(),
+          rx: if last {
+            0L
+          } else {
+            1L
+          },
+          rx_done: last,
+          tx_done: false,
+        }),
+      )
+    }
     RequestStream(id, n, p) => {
       if n <= 0 {
         return self.end_session(0x101, b"invalid demand", true)
@@ -285,7 +305,7 @@ pub fn Session::receive_bytes(self : Session, b : Bytes) -> Array[Action] {
       (kind == 12 && (b[0] != 0 || b[1] != 0 || b[2] != 0 || b[3] != 0)) {
       return []
     }
-    if kind == 2 || kind == 7 || kind == 13 || kind == 14 {
+    if kind == 2 || kind == 13 || kind == 14 {
       if (b[4].to_int() & 2) != 0 {
         return []
       }

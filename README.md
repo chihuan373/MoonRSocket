@@ -90,3 +90,7 @@ cancel terminates a request locally. A responder receiving Cancelled should stop
 ## Fire-and-forget
 
 Call `fire_and_forget(payload)` and dispatch the returned actions once. The peer receives `Notification(id, payload)`. Delivery is best effort. Neither endpoint keeps a reply slot.
+
+## Bidirectional demand
+
+Use `request_channel(first, n)` to grant n responses. The peer receives `ChannelOpened` and grants one subsequent item for an open input. Dispatch returned actions in order. Each endpoint can use `request_n` to request more items from the other direction.

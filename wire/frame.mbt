@@ -21,6 +21,7 @@ pub(all) enum Frame {
   Failure(Int32, Int32, Bytes)
   Cancel(Int32)
   RequestStream(Int32, Int32, Payload)
+  RequestChannel(Int32, Int32, Payload, Bool)
   RequestN(Int32, Int32)
   FireAndForget(Int32, Payload)
   RequestResponse(Int32, Payload)
@@ -157,6 +158,14 @@ pub fn encode_frame(frame : Frame) -> Bytes raise FrameError {
       out.write_int_be(n)
       write_content(out, p)
     }
+    RequestChannel(id, n, p, last) => {
+      if n <= 0 {
+        raise Invalid("initial_request_n", 6)
+      }
+      head(out, id, 7, metadata_flag(p) | (if last { 0x40 } else { 0 }))
+      out.write_int_be(n)
+      write_content(out, p)
+    }
     RequestN(id, n) => {
       if n <= 0 {
         raise Invalid("request_n", 6)
@@ -211,7 +220,13 @@ pub fn decode_frame(b : Bytes) -> Frame raise FrameError {
   }
   // Flags not defined by the frame type are ignored. COMPLETE overrides FOLLOWS.
   if (flags & 0x80) != 0 &&
-    (tag == 4 || tag == 5 || tag == 6 || (tag == 10 && (flags & 0x40) == 0)) {
+    (
+      tag == 4 ||
+      tag == 5 ||
+      tag == 6 ||
+      tag == 7 ||
+      (tag == 10 && (flags & 0x40) == 0)
+    ) {
     raise Unsupported(tag, 5)
   }
   match tag {
@@ -243,7 +258,7 @@ pub fn decode_frame(b : Bytes) -> Frame raise FrameError {
       }
       Cancel(id)
     }
-    6 | 8 => {
+    6 | 7 | 8 => {
       require(b, 6, 4, "request_n")
       let n = read32(b, 6)
       if n <= 0 {
@@ -251,6 +266,8 @@ pub fn decode_frame(b : Bytes) -> Frame raise FrameError {
       }
       if tag == 6 {
         RequestStream(id, n, content(b, 10, flags))
+      } else if tag == 7 {
+        RequestChannel(id, n, content(b, 10, flags), (flags & 0x40) != 0)
       } else if b.length() != 10 {
         raise Invalid("request_n_length", 10)
       } else {

@@ -41,6 +41,7 @@ pub(all) enum Event {
   Subscribed(Int32, Int32, @wire.Payload)
   Granted(Int32, Int32)
   Notification(Int32, @wire.Payload)
+  ChannelOpened(Int32, Int32, @wire.Payload, Bool)
   Requested(Int32, @wire.Payload)
   Next(Int32, @wire.Payload)
   Completed(Int32)
@@ -72,6 +73,7 @@ pub fn Session::metadata_push(Self, Bytes) -> Array[Action] raise SessionError
 pub fn Session::next_wakeup_ms(Self) -> Int32
 pub fn Session::receive(Self, @wire.Frame) -> Array[Action]
 pub fn Session::receive_bytes(Self, Bytes) -> Array[Action]
+pub fn Session::request_channel(Self, @wire.Payload, Int32, complete? : Bool) -> (Int32, Array[Action]) raise SessionError
 pub fn Session::request_n(Self, Int32, Int32) -> Array[Action] raise SessionError
 pub fn Session::request_response(Self, @wire.Payload) -> (Int32, Array[Action]) raise SessionError
 pub fn Session::request_stream(Self, @wire.Payload, Int32) -> (Int32, Array[Action]) raise SessionError
