@@ -1,0 +1,65 @@
+round 0
+encode ns/op=332 ops/s=3006554 MB/s=3078
+decode ns/op=212 ops/s=4707063 MB/s=4820
+framer-16 ns/op=5942 ops/s=168275 MB/s=173
+framer-2048 ns/op=356 ops/s=2806361 MB/s=2898
+lifecycle ns/op=2914 ops/s=343170 MB/s=0
+stream-1 ns/op=2213 ops/s=451713 MB/s=462
+stream-32 ns/op=1474 ops/s=678117 MB/s=694
+stream-256 ns/op=1456 ops/s=686649 MB/s=703
+channel-items ns/op=1202 ops/s=831801 MB/s=851
+channel-64 ns/op=845 ops/s=1182977 MB/s=1211
+reassemble-64KiB ns/op=109956 ops/s=9094 MB/s=596
+resume-plan-32 ns/op=2141 ops/s=466995 MB/s=0
+replay_bytes=32960 reassembled_bytes=65536 active=0
+tcp-rpc qps=12553 us p50=68.10000000000001 p95=116.39999999999999 p99=145.7
+tcp-resume mean_us=496.216
+round 1
+encode ns/op=260 ops/s=3843689 MB/s=3935
+decode ns/op=106 ops/s=9346959 MB/s=9571
+framer-16 ns/op=4105 ops/s=243575 MB/s=251
+framer-2048 ns/op=180 ops/s=5549389 MB/s=5732
+lifecycle ns/op=1385 ops/s=721818 MB/s=0
+stream-1 ns/op=1438 ops/s=695191 MB/s=711
+stream-32 ns/op=998 ops/s=1001650 MB/s=1025
+stream-256 ns/op=1129 ops/s=885473 MB/s=906
+channel-items ns/op=1165 ops/s=857953 MB/s=878
+channel-64 ns/op=1327 ops/s=753051 MB/s=771
+reassemble-64KiB ns/op=91333 ops/s=10948 MB/s=717
+resume-plan-32 ns/op=3861 ops/s=258939 MB/s=0
+replay_bytes=32960 reassembled_bytes=65536 active=0
+tcp-rpc qps=10041 us p50=97.3 p95=106.60000000000001 p99=119.8
+tcp-resume mean_us=444.76399999999995
+round 2
+encode ns/op=428 ops/s=2335084 MB/s=2391
+decode ns/op=222 ops/s=4495661 MB/s=4603
+framer-16 ns/op=6049 ops/s=165300 MB/s=170
+framer-2048 ns/op=358 ops/s=2786032 MB/s=2877
+lifecycle ns/op=2041 ops/s=489912 MB/s=0
+stream-1 ns/op=2220 ops/s=450410 MB/s=461
+stream-32 ns/op=1472 ops/s=679101 MB/s=695
+stream-256 ns/op=1447 ops/s=691068 MB/s=707
+channel-items ns/op=1315 ops/s=760010 MB/s=778
+channel-64 ns/op=1366 ops/s=731918 MB/s=749
+reassemble-64KiB ns/op=51713 ops/s=19337 MB/s=1267
+resume-plan-32 ns/op=3881 ops/s=257629 MB/s=0
+replay_bytes=32960 reassembled_bytes=65536 active=0
+tcp-rpc qps=9727 us p50=99.4 p95=126.4 p99=151.7
+tcp-resume mean_us=520.64
+round 3
+encode ns/op=355 ops/s=2813176 MB/s=2880
+decode ns/op=183 ops/s=5446326 MB/s=5577
+framer-16 ns/op=4182 ops/s=239114 MB/s=247
+framer-2048 ns/op=349 ops/s=2865329 MB/s=2959
+lifecycle ns/op=2020 ops/s=494931 MB/s=0
+stream-1 ns/op=2101 ops/s=475749 MB/s=487
+stream-32 ns/op=1182 ops/s=845603 MB/s=865
+stream-256 ns/op=1437 ops/s=695867 MB/s=712
+channel-items ns/op=1315 ops/s=760151 MB/s=778
+channel-64 ns/op=1372 ops/s=728475 MB/s=745
+reassemble-64KiB ns/op=27094 ops/s=36908 MB/s=2418
+resume-plan-32 ns/op=3882 ops/s=257536 MB/s=0
+replay_bytes=32960 reassembled_bytes=65536 active=0
+tcp-rpc qps=10184 us p50=97.39999999999999 p95=106.39999999999999 p99=120.10000000000001
+tcp-resume mean_us=479.47600000000006
+PeakWorkingSetBytes=10129408 Samples=44 FirstSteady=8265728 Last=10121216
