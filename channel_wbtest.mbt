@@ -52,7 +52,14 @@ test "each direction can close first with or without data" {
 test "initial COMPLETE and cancellation racing an application error" {
   let (c, s) = pair()
   let (_, a) = s.request_channel(@wire.payload(b"start"), 1, complete=true)
-  assert_true(transfer(c, a) is [Deliver(ChannelOpened(2, 1, _, true))])
+  guard transfer(c, a) is [Send(grant), Deliver(ChannelOpened(2, 1, _, true))] &&
+    grant is RequestN(2, 1) else {
+    fail("initial channel grant")
+  }
+  assert_true(s.receive(grant).is_empty())
+  assert_true(
+    (Some(s.try_next(2, @wire.payload(b"late"))) catch { _ => None }) is None,
+  )
   assert_true(transfer(s, c.complete_send(2)) is [Deliver(Completed(2))])
   assert_eq((c.active_count(), s.active_count()), (0, 0))
   let (x, y) = channel_pair()

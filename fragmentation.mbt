@@ -97,6 +97,10 @@ fn Session::assemble(self : Session, f : @wire.Frame) -> Array[Action] {
       return self.end_session(0x101, b"invalid request stream id", true)
     }
     self.last_peer = id
+    // Check at the opening frame. An already started request may finish draining.
+    if self.draining {
+      return [Send(Failure(id, 0x202, b"draining"))]
+    }
     if self.params.lease && !self.inbound.take(self.now) {
       return [Send(Failure(id, 0x202, b"lease exhausted"))]
     }

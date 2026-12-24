@@ -43,7 +43,7 @@ fn check_setup(s : SetupParams) -> Unit raise FrameError {
   for mime in [s.metadata_mime, s.data_mime] {
     if mime.length() > 255 ||
       mime.length() == 0 ||
-      mime.iter().any(fn(b) { b.to_int() > 127 }) {
+      mime.iter().any(fn(b) { b.to_int() == 0 || b.to_int() > 127 }) {
       raise Invalid("mime", 18)
     }
   }

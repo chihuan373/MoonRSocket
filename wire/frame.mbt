@@ -188,6 +188,9 @@ pub fn encode_frame(frame : Frame) -> Bytes raise FrameError {
     }
     Failure(id, code, data) => {
       check_error(id, code)
+      if !data.is_empty() && data[data.length() - 1] == 0 {
+        raise Invalid("error_terminator", 10 + data.length() - 1)
+      }
       head(out, id, 11, 0)
       out.write_int_be(code)
       out.write_bytesview(data)

@@ -105,3 +105,102 @@ test "connection close drains outstanding requests, error scopes are disjoint" {
     assert_true((Some(@wire.encode_frame(f)) catch { _ => None }) is None)
   }
 }
+
+///|
+test "connection controls cannot acknowledge SETUP or bypass stream zero" {
+  let (c, s) = pair()
+  ignore(c.receive(Keepalive(false, 0L, b"")))
+  assert_true(
+    c.receive(Failure(0, 3, b"denied"))
+    is [Deliver(Closed(3, _)), CloseTransport],
+  )
+  for
+    body in [
+      b"\x00\x00\x00\x00\x24\x00", b"\x00\x00\x00\x00\x28\x20", b"\x00\x00\x00\x00\x04\x00",
+    ] {
+    assert_true(s.receive_bytes(body).is_empty())
+  }
+  assert_true(s.is_open())
+  let bad = { ..@wire.setup_params(), data_mime: b"text/plain\x00", }
+  assert_true(
+    (Some(@wire.encode_frame(Setup(bad))) catch { _ => None }) is None,
+  )
+  assert_true(
+    (Some(@wire.encode_frame(Failure(1, 0x201, b"error\x00"))) catch {
+      _ => None
+    })
+    is None,
+  )
+}
+
+///|
+test "connection close counts towards position and drains a fragmented request" {
+  let c = client(params=@wire.setup_params(token=b"t"))
+  let s = server()
+  ignore(transfer(s, c.start(0L)))
+  let first = @wire.Frame::Fragment(RequestResponse(1, @wire.payload(b"a")))
+  ignore(s.receive(first))
+  let finish = @wire.Frame::Failure(0, 0x102, b"")
+  assert_true(s.receive(finish).is_empty())
+  assert_eq(s.positions().1, 17L)
+  assert_true(
+    s.receive(Next(1, @wire.payload(b"b"), false)) is [Deliver(Requested(1, p))] &&
+    p.data == b"ab",
+  )
+  assert_true(
+    s.complete(1)
+    is [Send(Complete(1)), Deliver(Closed(0x102, _)), CloseTransport],
+  )
+}
+
+///|
+test "resume restarts lease, blocks new traffic and finalizes a rejected client" {
+  let c = client(params=@wire.setup_params(token=b"t", lease=true))
+  let s = server()
+  guard c.start(0L) is [Send(setup), Send(first)] &&
+    s.receive(setup) is [Send(reply), ..] else {
+    fail("setup")
+  }
+  ignore(c.receive(reply))
+  ignore(s.receive(first))
+  assert_true(c.suspend(1L) && s.suspend(1L))
+  let req = c.begin_resume(2L)
+  assert_true(
+    (Some(c.request_response(@wire.payload(b"q"))) catch { _ => None }) is None,
+  )
+  guard s.restore(req, 2L) is [Send(ok), Send(grant)] &&
+    c.restore(ok, 2L) is [Send(back)] else {
+    fail("new leases")
+  }
+  for peer in [s, c] {
+    assert_true(
+      (Some(peer.request_response(@wire.payload(b"q"))) catch {
+        NoLease => None
+        e => raise e
+      })
+      is None,
+    )
+  }
+  ignore(c.receive(grant))
+  ignore(s.receive(back))
+  ignore(transfer(s, c.request_response(@wire.payload(b"q")).1))
+  assert_true(c.suspend(3L))
+  ignore(c.begin_resume(4L))
+  assert_true(
+    c.restore(Failure(0, 4, b""), 5L) is [Deliver(Closed(4, _)), CloseTransport],
+  )
+  assert_true((Some(c.begin_resume(6L)) catch { _ => None }) is None)
+}
+
+///|
+test "resumable connections count ignored wire frames and skip misplaced handshakes" {
+  let s = server()
+  ignore(s.receive(Setup(@wire.setup_params(token=b"t"))))
+  assert_true(s.receive_bytes(b"\x00\x00\x00\x00\x24\x00").is_empty())
+  assert_true(s.receive_bytes(@wire.encode_frame(ResumeOk(1L))).is_empty())
+  assert_true(
+    s.receive_bytes(@wire.encode_frame(Resume(b"t", 1L, 0L))).is_empty(),
+  )
+  assert_eq(s.positions().1, 6L)
+  assert_true(s.is_open())
+}

@@ -230,6 +230,16 @@ pub fn Session::metadata_push(
 
 ///|
 pub fn Session::receive(self : Session, f : @wire.Frame) -> Array[Action] {
+  self.process_frame(f, None)
+}
+
+///|
+/// Resume positions use the original wire length, even for ignored frames.
+fn Session::process_frame(
+  self : Session,
+  f : @wire.Frame,
+  size : Int32?,
+) -> Array[Action] {
   if self.phase == Ended {
     return []
   }
@@ -239,7 +249,26 @@ pub fn Session::receive(self : Session, f : @wire.Frame) -> Array[Action] {
   if self.phase == Fresh && !(f is Setup(_) || f is Resume(_, _, _)) {
     return self.end_session(1, b"expected SETUP", true)
   }
-  if f is Failure(0, 0x102, _) && self.active_count() > 0 {
+  if self.params.token is Some(_) && tracked(f) {
+    let n = match size {
+      Some(n) => n
+      None => {
+        let b = @wire.encode_frame(f) catch {
+          _ => return self.end_session(0x101, b"invalid frame", true)
+        }
+        b.length()
+      }
+    }
+    self.journal.received += n.to_int64()
+  }
+  if f is Cancel(0) ||
+    f is Next(0, _, _) ||
+    f is Complete(0) ||
+    f is Fragment(Next(0, _, _)) {
+    return []
+  }
+  if f is Failure(0, 0x102, _) &&
+    (self.active_count() > 0 || !self.partials.is_empty()) {
     self.draining = true
     return []
   }
@@ -249,8 +278,21 @@ pub fn Session::receive(self : Session, f : @wire.Frame) -> Array[Action] {
     }
     return self.end_session(code, detail, false)
   }
-  if self.is_client && self.phase == Open && !(f is Setup(_)) {
-    self.confirmed = true
+  if self.is_client && self.phase == Open && !self.confirmed {
+    let body = match f {
+      Fragment(inner) => inner
+      _ => f
+    }
+    self.confirmed = match body {
+      RequestResponse(_, _)
+      | RequestChannel(_, _, _, _)
+      | RequestStream(_, _, _)
+      | FireAndForget(_, _) => true
+      Lease(_, _, _) => self.params.lease
+      Next(id, _, _) | Complete(id) | RequestN(id, _) | Failure(id, _, _) =>
+        self.streams.contains(id)
+      _ => false
+    }
   }
   if self.phase == Fresh {
     if f is Resume(_, _, _) {
@@ -272,12 +314,6 @@ pub fn Session::receive(self : Session, f : @wire.Frame) -> Array[Action] {
       return [self.initial_lease(), Deliver(Ready(s))]
     }
     return [Deliver(Ready(s))]
-  }
-  if self.params.token is Some(_) && tracked(f) {
-    let b = @wire.encode_frame(f) catch {
-      _ => return self.end_session(0x101, b"invalid frame", true)
-    }
-    self.journal.received += b.length().to_int64()
   }
   let actions = self.assemble(f)
   self.finish_drain(actions)
@@ -302,8 +338,7 @@ fn Session::handle(self : Session, f : @wire.Frame) -> Array[Action] {
       self.outbound.reset(self.now, ttl, count)
       [Deliver(Leased(ttl, count, metadata))]
     }
-    Resume(_, _, _) | ResumeOk(_) =>
-      self.end_session(0x101, b"unexpected resume", true)
+    Resume(_, _, _) | ResumeOk(_) => []
     Extension(_, _, true, _) => []
     Extension(_, _, false, _) =>
       self.end_session(0x101, b"unsupported extension", true)
@@ -372,12 +407,6 @@ pub fn Session::receive_bytes(self : Session, b : Bytes) -> Array[Action] {
       (kind == 12 && (b[0] != 0 || b[1] != 0 || b[2] != 0 || b[3] != 0)) {
       return []
     }
-    if kind == 13 || kind == 14 {
-      if (b[4].to_int() & 2) != 0 {
-        return []
-      }
-      return self.end_session(0x101, b"unsupported interaction", true)
-    }
   }
   let f = @wire.decode_frame(b) catch {
     err => {
@@ -396,7 +425,7 @@ pub fn Session::receive_bytes(self : Session, b : Bytes) -> Array[Action] {
       return self.end_session(code, b"invalid or unsupported frame", true)
     }
   }
-  self.receive(f)
+  self.process_frame(f, Some(b.length()))
 }
 
 ///|
@@ -419,7 +448,7 @@ fn Session::finish_drain(
   self : Session,
   actions : Array[Action],
 ) -> Array[Action] {
-  if self.draining && self.active_count() == 0 {
+  if self.draining && self.active_count() == 0 && self.partials.is_empty() {
     for a in self.end_session(0x102, b"", false) {
       actions.push(a)
     }

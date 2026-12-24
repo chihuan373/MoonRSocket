@@ -104,22 +104,19 @@ fn Session::accept_request(
     return []
   }
 
-  if self.draining ||
-    (!(stream is OneWay) && self.active_count() >= self.limits.max_streams) {
+  if !(stream is OneWay) && self.active_count() >= self.limits.max_streams {
     return [Send(Failure(id, 0x202, b"busy"))]
   }
   if !(stream is OneWay) {
     self.streams[id] = stream
   }
   match stream {
-    Channel(d) => {
-      let a : Array[Action] = []
-      if !d.rx_done {
-        a.push(Send(RequestN(id, 1)))
-      }
-      a.push(Deliver(ChannelOpened(id, d.tx.to_int(), p, d.rx_done)))
-      a
-    }
+    Channel(d) =>
+      // The initial grant is mandatory even if the opening frame completed input.
+      [
+        Send(RequestN(id, 1)),
+        Deliver(ChannelOpened(id, d.tx.to_int(), p, d.rx_done)),
+      ]
     OneWay => [Deliver(Notification(id, p))]
     Unary => [Deliver(Requested(id, p))]
     Many(n) => [Deliver(Subscribed(id, n.to_int(), p))]
