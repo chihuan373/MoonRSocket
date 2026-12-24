@@ -18,7 +18,18 @@ jobs:
       - run: moon update
       - run: moon check --deny-warn
       - run: moon check --target wasm --deny-warn
-      - run: moon test --deny-warn
+      - name: Check native regressions and count distinct source tests
+        shell: pwsh
+        run: |
+          $env:NO_COLOR = '1'
+          moon test --target native --deny-warn --verbose 2>&1 | Tee-Object -FilePath native-tests.log
+          if ($LASTEXITCODE) { throw 'Native test failure' }
+          $names = Get-Content native-tests.log | ForEach-Object {
+            if ($_ -match ' test .+test\.mbt:\d+ \("(.+)"\) ok') { $Matches[1] }
+          }
+          $count = @($names | Sort-Object -CaseSensitive -Unique).Count
+          "Distinct passing MoonBit source tests (excluding README): $count" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          if ($count -le 200) { throw "Expected over 200 distinct passing source tests, got $count" }
       - run: moon fmt --check
       - name: Check generated interfaces
         run: |
@@ -31,6 +42,15 @@ jobs:
       - name: Verify documentation and test a consumer against the local package
         shell: pwsh
         run: ./.github/scripts/verify.ps1
+      - name: Record per-file coverage
+        shell: bash
+        run: |
+          moon coverage analyze -- -f full_summary 2>&1 | tee coverage.log
+          {
+            echo '### Native coverage (instrumentation points)'
+            echo
+            sed 's/^/    /' coverage.log
+          } >> "$GITHUB_STEP_SUMMARY"
 
   oracle:
     runs-on: ubuntu-24.04

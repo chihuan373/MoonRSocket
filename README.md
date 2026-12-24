@@ -10,7 +10,7 @@ Both peers can initiate requests. See [executable examples](README.mbt.md), [int
 
 | What to check | Reproduction |
 | --- | --- |
-| Protocol behavior | [Clause index](docs/conformance.md), [architecture and limits](docs/architecture.md), [regressions](regression_wbtest.mbt) |
+| Protocol behavior | [Clause index](docs/conformance.md), [architecture and limits](docs/architecture.md), [regression tests and coverage](docs/testing.md) |
 | External compatibility | [Packet oracle and loopback](tests/interop/README.md), pinned to rsocket-java 1.1.5 |
 | Independent consumer | Run `pwsh -File .github/scripts/verify.ps1` with PowerShell 7. A separate module uses the unpacked local archive in a MoonBit workspace. |
 | Examples | [Market feed](examples/market/main.mbt), [order tracking](examples/orders/main.mbt), [resumable telemetry](examples/telemetry/main.mbt) |

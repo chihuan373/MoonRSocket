@@ -160,4 +160,4 @@ moon run examples/telemetry
 
 [条款与测试索引](docs/conformance.md)按规范行号列出受测行为。[资源限制](docs/architecture.md)说明请求额度、重组空间、恢复窗口以及断线后的处理。
 
-更多细节见[协议验证](docs/compatibility.md)、[Java 联调](tests/interop/README.md)和[性能基准](docs/benchmarks.md)。本项目按 Apache-2.0 许可发布。
+测试分组、计数方法和覆盖范围见[回归测试](docs/testing.md)。更多细节见[协议验证](docs/compatibility.md)、[Java 联调](tests/interop/README.md)和[性能基准](docs/benchmarks.md)。本项目按 Apache-2.0 许可发布。
