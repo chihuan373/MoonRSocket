@@ -31,7 +31,7 @@ fn Session::validate_outbound(
 }
 
 ///|
-/// Returns the allocated stream and exactly one action to send.
+/// Returns the allocated stream and all frames of the request.
 pub fn Session::request_response(
   self : Session,
   p : @wire.Payload,
@@ -82,12 +82,12 @@ fn Session::open_request(
     Unary => RequestResponse(id, p)
     Many(n) => RequestStream(id, n.to_int(), p)
   }
-  self.validate_outbound(frame)
+  let actions = self.outgoing(frame)
   self.next_id += 2L
   if !(stream is OneWay) {
     self.streams[id] = stream
   }
-  (id, [Send(frame)])
+  (id, actions)
 }
 
 ///|
@@ -100,10 +100,7 @@ fn Session::accept_request(
   if self.streams.get(id) is Some(_) {
     return []
   }
-  if self.local_id(id) || id <= self.last_peer {
-    return self.end_session(0x101, b"invalid request stream id", true)
-  }
-  self.last_peer = id
+
   if !(stream is OneWay) && self.active_count() >= self.limits.max_streams {
     return [Send(Failure(id, 0x202, b"busy"))]
   }
@@ -205,7 +202,7 @@ pub fn Session::try_next(
     Many(_) => ()
   }
   let frame = @wire.Frame::Next(id, p, final_item)
-  self.validate_outbound(frame)
+  let actions = self.outgoing(frame)
   if stream is Channel(d) {
     d.tx -= 1L
   }
@@ -214,7 +211,7 @@ pub fn Session::try_next(
   } else if stream is Many(n) {
     self.streams[id] = Many(n - 1L)
   }
-  [Send(frame)]
+  actions
 }
 
 ///|
@@ -237,6 +234,7 @@ pub fn Session::fail(
   ignore(self.responder(id))
   let frame = @wire.Frame::Failure(id, 0x201, reason)
   self.validate_outbound(frame)
+  self.drop_partial(id)
   self.streams.remove(id)
   [Send(frame)]
 }

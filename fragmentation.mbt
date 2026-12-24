@@ -1,0 +1,106 @@
+///|
+pub fn Session::buffered_bytes(self : Session) -> Int32 {
+  self.buffered
+}
+
+///|
+fn Session::drop_partial(self : Session, id : Int32) -> Unit {
+  if self.partials.remove_and_get(id) is Some(a) {
+    self.buffered -= a.size()
+  }
+}
+
+///|
+fn Session::outgoing(
+  self : Session,
+  f : @wire.Frame,
+) -> Array[Action] raise SessionError {
+  guard @wire.parts(f) is Some((_, p, _)) else { raise InvalidPayload }
+  if p.data.length() >
+    self.limits.max_message - p.metadata.unwrap_or(b"").length() {
+    raise InvalidPayload
+  }
+  let frames = @wire.fragment(f, self.limits.max_frame) catch {
+    _ => raise InvalidPayload
+  }
+  let mut available = self.limits.max_pending
+  let out : Array[Action] = []
+  for item in frames {
+    let b = @wire.encode_frame(item) catch { _ => raise InvalidPayload }
+    if b.length() + 3 > available {
+      raise WouldBlock
+    }
+    available -= b.length() + 3
+    out.push(Send(item))
+  }
+  out
+}
+
+///|
+fn Session::reject_piece(self : Session, id : Int32) -> Array[Action] {
+  self.drop_partial(id)
+  let actions : Array[Action] = [
+    Send(Failure(id, 0x204, b"fragment limit or order")),
+  ]
+  if self.streams.remove_and_get(id) is Some(_) {
+    actions.push(Deliver(Failed(id, 0x204, b"fragment limit or order")))
+  }
+  actions
+}
+
+///|
+/// Reserve request IDs at the first fragment so interleaved requests may finish out of order.
+fn Session::assemble(self : Session, f : @wire.Frame) -> Array[Action] {
+  match f {
+    Cancel(id) | Failure(id, _, _) => self.drop_partial(id)
+    Complete(id) =>
+      if self.partials.contains(id) {
+        return self.reject_piece(id)
+      }
+    _ => ()
+  }
+  let inner = match f {
+    Fragment(g) => g
+    _ => f
+  }
+  guard @wire.parts(inner) is Some((id, p, _)) else { return self.handle(f) }
+  let bytes = p.data.length() + p.metadata.unwrap_or(b"").length()
+  if !(inner is Next(_, _, _)) {
+    if self.streams.contains(id) || self.partials.contains(id) {
+      return []
+    }
+    if self.local_id(id) || id <= self.last_peer {
+      return self.end_session(0x101, b"invalid request stream id", true)
+    }
+    self.last_peer = id
+  } else if self.partials.get(id) is Some(a) {
+    if bytes > self.limits.max_reassembly - self.buffered {
+      return self.reject_piece(id)
+    }
+    let full = a.feed(f) catch { _ => return self.reject_piece(id) }
+    self.buffered += bytes
+    if full is Some(msg) {
+      self.drop_partial(id)
+      return self.handle(msg)
+    }
+    return []
+  } else if !self.streams.contains(id) {
+    return []
+  }
+  if bytes > self.limits.max_message {
+    return self.reject_piece(id)
+  }
+  if f is Fragment(_) {
+    if self.partials.length() >= self.limits.max_streams ||
+      bytes > self.limits.max_reassembly - self.buffered {
+      return self.reject_piece(id)
+    }
+    let a = @wire.Assembly::start(f, self.limits.max_message) catch {
+      _ => return self.reject_piece(id)
+    }
+    self.partials[id] = a
+    self.buffered += bytes
+    return []
+  }
+  self.handle(f)
+}

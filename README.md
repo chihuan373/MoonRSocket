@@ -96,3 +96,7 @@ Call `fire_and_forget(payload)` and dispatch the returned actions once. The peer
 Use `request_channel(first, n)` to grant n responses. The peer receives `ChannelOpened` and grants one subsequent item for an open input. Dispatch returned actions in order. Each endpoint can use `request_n` to request more items from the other direction.
 
 Use `complete_send(id)` to half-close or `try_next(id, payload, last=true)` to finish with data. `Completed(id)` ends only the incoming direction of a channel. Requester cancellation or a stream error ends both directions.
+
+## Fragmentation
+
+The session splits REQUEST and PAYLOAD messages at `max_frame` (1 MiB by default). Dispatch all returned frames in order. One logical item consumes one credit. `max_message` bounds metadata plus data (4 MiB), `max_reassembly` bounds partial content per connection (8 MiB), and `max_pending` must fit the encoded batch including prefixes. `buffered_bytes()` reports logical bytes retained for incomplete messages.

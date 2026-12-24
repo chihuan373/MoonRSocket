@@ -30,9 +30,12 @@ test "do not deliver a fragment; tolerate reserved or overridden flags" {
   )
   assert_true(@wire.decode_frame(b"\x00\x00\x00\x01\x24\x80") is Cancel(1))
   ignore(c.request_stream(p, 2))
+  assert_true(c.receive_bytes(b"\x00\x00\x00\x03\x28\xa0x").is_empty())
+  assert_eq(c.buffered_bytes(), 1)
   assert_true(
-    c.receive_bytes(b"\x00\x00\x00\x03\x28\xa0x")
-    is [Send(Failure(0, 0x101, _)), Deliver(Closed(_, _)), CloseTransport],
+    c.receive_bytes(b"\x00\x00\x00\x03\x28\x60y")
+    is [Deliver(Next(3, item)), Deliver(Completed(3))] &&
+    item.data == b"xy",
   )
   assert_eq(c.active_count(), 0)
 }

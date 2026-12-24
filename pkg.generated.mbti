@@ -9,7 +9,7 @@ import {
 // Values
 pub fn client(params? : @wire.SetupParams, limits? : Limits) -> Session
 
-pub fn limits(max_frame? : Int32, max_streams? : Int32, max_pending? : Int32) -> Limits raise SessionError
+pub fn limits(max_frame? : Int32, max_streams? : Int32, max_message? : Int32, max_reassembly? : Int32, max_pending? : Int32) -> Limits raise SessionError
 
 pub fn server(limits? : Limits) -> Session
 
@@ -54,6 +54,8 @@ pub(all) enum Event {
 pub struct Limits {
   max_frame : Int32
   max_streams : Int32
+  max_message : Int32
+  max_reassembly : Int32
   max_pending : Int32
 }
 
@@ -62,6 +64,7 @@ pub struct Session {
   // private fields
 }
 pub fn Session::active_count(Self) -> Int32
+pub fn Session::buffered_bytes(Self) -> Int32
 pub fn Session::cancel(Self, Int32) -> Array[Action] raise SessionError
 pub fn Session::close(Self) -> Array[Action]
 pub fn Session::complete(Self, Int32) -> Array[Action] raise SessionError

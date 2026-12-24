@@ -49,6 +49,8 @@ priv enum Phase {
 /// One serialized event loop owns this value. Time is monotonic milliseconds.
 pub struct Session {
   limits : Limits
+  priv partials : Map[Int32, @wire.Assembly]
+  priv mut buffered : Int32
   priv streams : Map[Int32, Stream]
   priv mut next_id : Int64
   priv mut confirmed : Bool
@@ -73,6 +75,8 @@ fn create(
     limits,
     confirmed: false,
     streams: {},
+    partials: {},
+    buffered: 0,
     next_id: if is_client {
       1L
     } else {
@@ -145,6 +149,8 @@ fn Session::end_session(
   }
   self.phase = Ended
   self.streams.clear()
+  self.partials.clear()
+  self.buffered = 0
   let out : Array[Action] = []
   if notify {
     out.push(Send(Failure(0, code, detail)))
@@ -229,6 +235,11 @@ pub fn Session::receive(self : Session, f : @wire.Frame) -> Array[Action] {
     self.last_beat = self.now
     return [Deliver(Ready(s))]
   }
+  self.assemble(f)
+}
+
+///|
+fn Session::handle(self : Session, f : @wire.Frame) -> Array[Action] {
   match f {
     Keepalive(reply, _, data) => {
       self.last_beat = self.now
