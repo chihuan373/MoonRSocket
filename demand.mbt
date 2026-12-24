@@ -37,6 +37,7 @@ fn Session::grant(self : Session, id : Int32, n : Int32) -> Array[Action] {
       return []
     }
     guard @flow.add(d.tx, n) is Some(next) else {
+      self.drop_partial(id)
       self.streams.remove(id)
       return [
         Send(Failure(id, 0x204, b"bad demand")),

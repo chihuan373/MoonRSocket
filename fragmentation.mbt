@@ -115,8 +115,14 @@ fn Session::assemble(self : Session, f : @wire.Frame) -> Array[Action] {
       return self.handle(msg)
     }
     return []
-  } else if !self.streams.contains(id) {
-    return []
+  } else {
+    // Apply the same direction checks to the first fragment and a whole NEXT.
+    // Otherwise an ignored item can pin a buffer and block graceful shutdown.
+    match self.streams.get(id) {
+      Some(Channel(d)) => if d.rx_done { return [] }
+      Some(Unary) | Some(Many(_)) => if !self.local_id(id) { return [] }
+      _ => return []
+    }
   }
   if bytes > self.limits.max_message {
     return self.reject_piece(id)

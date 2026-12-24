@@ -99,13 +99,16 @@ pub fn Session::suspend(self : Session, now : Int64) -> Bool {
     return false
   }
   self.now = now
+  // Keep the expiry origin fixed while tick and handshake advance the clock.
+  self.suspended_at = now
   self.phase = Suspended
   true
 }
 
 ///|
 fn Session::expired(self : Session, now : Int64) -> Bool {
-  now < self.now || now - self.now >= self.params.lifetime_ms.to_int64()
+  now < self.now ||
+  now - self.suspended_at >= self.params.lifetime_ms.to_int64()
 }
 
 ///|
@@ -124,6 +127,7 @@ pub fn Session::begin_resume(
   }
   let f = @wire.Frame::Resume(token, self.journal.received, self.journal.first)
   self.validate_outbound(f)
+  self.now = now
   self.phase = Resuming
   f
 }

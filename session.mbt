@@ -66,6 +66,7 @@ pub struct Session {
   priv journal : Journal
   priv inbound : Permit
   priv outbound : Permit
+  priv mut suspended_at : Int64
   priv mut now : Int64
   priv mut last_ping : Int64
   priv mut last_beat : Int64
@@ -96,6 +97,7 @@ fn create(
     journal: journal(),
     inbound: permit(),
     outbound: permit(),
+    suspended_at: 0L,
     now: 0L,
     last_ping: 0L,
     last_beat: 0L,
@@ -190,11 +192,8 @@ pub fn Session::tick(
   if now < self.now {
     raise BadClock
   }
-  if self.is_suspended() && now - self.now >= self.params.lifetime_ms.to_int64() {
+  if self.is_suspended() && self.expired(now) {
     return self.end_session(4, b"resume expired", false)
-  }
-  if self.is_suspended() {
-    return []
   }
   self.now = now
   if self.phase != Open {
@@ -258,6 +257,9 @@ fn Session::process_frame(
         }
         b.length()
       }
+    }
+    if self.journal.received > 9223372036854775807L - n.to_int64() {
+      return self.end_session(0x101, b"receive position exhausted", true)
     }
     self.journal.received += n.to_int64()
   }
