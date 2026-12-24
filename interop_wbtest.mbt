@@ -61,3 +61,47 @@ test "every truncated prefix of setup before the last MIME byte is rejected" {
     )
   }
 }
+
+///|
+test "unrecognized EXT uses IGNORE and validates extended type" {
+  let (c, _) = pair()
+  let p = @wire.payload(b"x", metadata=b"")
+  for id in [0, 1] {
+    let f = @wire.Frame::Extension(id, 42, true, p)
+    let b = @wire.encode_frame(f)
+    assert_true(@wire.decode_frame(b) == f)
+    assert_true(c.receive_bytes(b).is_empty())
+  }
+  assert_true(
+    (Some(@wire.encode_frame(Extension(1, 0, false, p))) catch { _ => None })
+    is None,
+  )
+  assert_true(
+    c.receive(Extension(0, 1, false, p)) is [Send(Failure(0, 0x101, _)), ..],
+  )
+}
+
+///|
+test "connection close drains outstanding requests, error scopes are disjoint" {
+  let (c, s) = pair()
+  let p = @wire.payload(b"x")
+  ignore(transfer(s, c.request_response(p).1))
+  assert_true(transfer(c, s.drain()).is_empty())
+  assert_true((Some(c.request_response(p)) catch { _ => None }) is None)
+  assert_true(
+    s.complete(1)
+    is [Send(Complete(1)), Deliver(Closed(0x102, _)), CloseTransport],
+  )
+  assert_true(
+    c.receive(Complete(1))
+    is [Deliver(Completed(1)), Deliver(Closed(0x102, _)), CloseTransport],
+  )
+  for
+    f in [
+      @wire.Frame::Failure(0, 0x201, b""),
+      Failure(1, 0x101, b""),
+      Failure(1, 0, b""),
+    ] {
+    assert_true((Some(@wire.encode_frame(f)) catch { _ => None }) is None)
+  }
+}

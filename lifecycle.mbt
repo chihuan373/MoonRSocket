@@ -49,5 +49,5 @@ pub fn Session::cancel(
   if self.streams.remove_and_get(id) is None {
     return []
   }
-  [Send(Cancel(id))]
+  self.finish_drain([Send(Cancel(id))])
 }

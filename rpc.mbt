@@ -66,7 +66,7 @@ fn Session::open_request(
   p : @wire.Payload,
   stream : Stream,
 ) -> (Int32, Array[Action]) raise SessionError {
-  if !self.is_open() {
+  if !self.is_open() || self.draining {
     raise BadState
   }
   if !(stream is OneWay) && self.active_count() >= self.limits.max_streams {
@@ -104,7 +104,8 @@ fn Session::accept_request(
     return []
   }
 
-  if !(stream is OneWay) && self.active_count() >= self.limits.max_streams {
+  if self.draining ||
+    (!(stream is OneWay) && self.active_count() >= self.limits.max_streams) {
     return [Send(Failure(id, 0x202, b"busy"))]
   }
   if !(stream is OneWay) {
@@ -214,7 +215,7 @@ pub fn Session::try_next(
   } else if stream is Many(n) {
     self.streams[id] = Many(n - 1L)
   }
-  actions
+  self.finish_drain(actions)
 }
 
 ///|
@@ -224,7 +225,7 @@ pub fn Session::complete(
   id : Int32,
 ) -> Array[Action] raise SessionError {
   self.finish_tx(id, self.responder(id))
-  [Send(Complete(id))]
+  self.finish_drain([Send(Complete(id))])
 }
 
 ///|
@@ -239,5 +240,5 @@ pub fn Session::fail(
   self.validate_outbound(frame)
   self.drop_partial(id)
   self.streams.remove(id)
-  [Send(frame)]
+  self.finish_drain([Send(frame)])
 }

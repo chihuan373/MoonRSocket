@@ -53,6 +53,7 @@ pub(all) enum Frame {
   Next(Int32, Payload, Bool)
   Complete(Int32)
   Fragment(Frame)
+  Extension(Int32, Int32, Bool, Payload)
 }
 
 #derive(Eq, @debug.Debug)

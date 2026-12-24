@@ -31,6 +31,7 @@ pub(all) enum Frame {
   Next(Int32, Payload, Bool)
   Complete(Int32)
   Fragment(Frame)
+  Extension(Int32, Int32, Bool, Payload)
 }
 
 ///|
@@ -93,7 +94,7 @@ fn head(
   tag : Int32,
   flags : Int32,
 ) -> Unit raise FrameError {
-  if id < 0 || (tag != 11 && (id == 0) != connection_only(tag)) {
+  if id < 0 || (tag != 11 && tag != 63 && (id == 0) != connection_only(tag)) {
     raise Invalid("stream_id", 0)
   }
   out.write_int_be(id)
@@ -177,7 +178,16 @@ pub fn encode_frame(frame : Frame) -> Bytes raise FrameError {
       head(out, 0, 12, 0x100)
       out.write_bytesview(metadata)
     }
+    Extension(id, t, skip, p) => {
+      if t <= 0 {
+        raise Invalid("extension_type", 6)
+      }
+      head(out, id, 63, metadata_flag(p) | (if skip { 0x200 } else { 0 }))
+      out.write_int_be(t)
+      write_content(out, p)
+    }
     Failure(id, code, data) => {
+      check_error(id, code)
       head(out, id, 11, 0)
       out.write_int_be(code)
       out.write_bytesview(data)
@@ -256,7 +266,14 @@ pub fn decode_frame(b : Bytes) -> Frame raise FrameError {
   let flags = ((b[4].to_int() & 3) << 8) | b[5].to_int()
   // Accept late CANCEL/PAYLOAD on ID 0 so the session can ignore them.
   if id < 0 ||
-    (id == 0 && !connection_only(tag) && tag != 9 && tag != 10 && tag != 11) ||
+    (
+      id == 0 &&
+      !connection_only(tag) &&
+      tag != 9 &&
+      tag != 10 &&
+      tag != 11 &&
+      tag != 63
+    ) ||
     (id != 0 && connection_only(tag)) {
     raise Invalid("stream_id", 0)
   }
@@ -315,8 +332,17 @@ pub fn decode_frame(b : Bytes) -> Frame raise FrameError {
       }
       MetadataPush(b[6:].to_owned())
     }
+    63 => {
+      require(b, 6, 4, "extension_type")
+      let t = read32(b, 6)
+      if t <= 0 {
+        raise Invalid("extension_type", 6)
+      }
+      Extension(id, t, (flags & 0x200) != 0, content(b, 10, flags))
+    }
     11 => {
       require(b, 6, 4, "error_code")
+      check_error(id, read32(b, 6))
       Failure(id, read32(b, 6), b[10:].to_owned())
     }
     9 => {
@@ -359,5 +385,14 @@ pub fn decode_frame(b : Bytes) -> Frame raise FrameError {
     Fragment(f)
   } else {
     f
+  }
+}
+
+///|
+fn check_error(id : Int32, code : Int32) -> Unit raise FrameError {
+  let connection = (code >= 1 && code <= 4) || code == 0x101 || code == 0x102
+  let stream = (code >= 0x201 && code <= 0x204) || code > 0x300 || code < -1
+  if (id == 0 && !connection) || (id != 0 && !stream) {
+    raise Invalid("error_scope", 6)
   }
 }

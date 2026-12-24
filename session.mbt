@@ -57,6 +57,7 @@ pub struct Session {
   priv mut buffered : Int32
   priv streams : Map[Int32, Stream]
   priv mut next_id : Int64
+  priv mut draining : Bool
   priv mut confirmed : Bool
   priv mut last_peer : Int32
   priv is_client : Bool
@@ -80,6 +81,7 @@ fn create(
     is_client,
     params,
     limits,
+    draining: false,
     confirmed: false,
     streams: {},
     partials: {},
@@ -234,6 +236,13 @@ pub fn Session::receive(self : Session, f : @wire.Frame) -> Array[Action] {
   if self.is_suspended() {
     return []
   }
+  if self.phase == Fresh && !(f is Setup(_) || f is Resume(_, _, _)) {
+    return self.end_session(1, b"expected SETUP", true)
+  }
+  if f is Failure(0, 0x102, _) && self.active_count() > 0 {
+    self.draining = true
+    return []
+  }
   if f is Failure(0, code, detail) {
     if code >= 1 && code <= 4 && (!self.is_client || self.confirmed) {
       return []
@@ -270,7 +279,8 @@ pub fn Session::receive(self : Session, f : @wire.Frame) -> Array[Action] {
     }
     self.journal.received += b.length().to_int64()
   }
-  self.assemble(f)
+  let actions = self.assemble(f)
+  self.finish_drain(actions)
 }
 
 ///|
@@ -294,6 +304,9 @@ fn Session::handle(self : Session, f : @wire.Frame) -> Array[Action] {
     }
     Resume(_, _, _) | ResumeOk(_) =>
       self.end_session(0x101, b"unexpected resume", true)
+    Extension(_, _, true, _) => []
+    Extension(_, _, false, _) =>
+      self.end_session(0x101, b"unsupported extension", true)
     Setup(_) => []
     MetadataPush(bytes) => [Deliver(MetadataPushed(bytes))]
     Cancel(id) =>
@@ -399,4 +412,27 @@ pub fn Session::next_wakeup_ms(self : Session) -> Int32 {
     left
   }
   wait.max(1L).min(60000L).to_int()
+}
+
+///|
+fn Session::finish_drain(
+  self : Session,
+  actions : Array[Action],
+) -> Array[Action] {
+  if self.draining && self.active_count() == 0 {
+    for a in self.end_session(0x102, b"", false) {
+      actions.push(a)
+    }
+  }
+  actions
+}
+
+///|
+/// Stop opening new streams and let existing streams terminate normally.
+pub fn Session::drain(self : Session) -> Array[Action] raise SessionError {
+  if !self.is_open() || self.draining {
+    raise BadState
+  }
+  self.draining = true
+  self.finish_drain([Send(Failure(0, 0x102, b""))])
 }

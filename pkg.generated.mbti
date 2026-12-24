@@ -72,6 +72,7 @@ pub fn Session::cancel(Self, Int32) -> Array[Action] raise SessionError
 pub fn Session::close(Self) -> Array[Action]
 pub fn Session::complete(Self, Int32) -> Array[Action] raise SessionError
 pub fn Session::complete_send(Self, Int32) -> Array[Action] raise SessionError
+pub fn Session::drain(Self) -> Array[Action] raise SessionError
 pub fn Session::fail(Self, Int32, Bytes) -> Array[Action] raise SessionError
 pub fn Session::fire_and_forget(Self, @wire.Payload) -> (Int32, Array[Action]) raise SessionError
 pub fn Session::is_closed(Self) -> Bool
