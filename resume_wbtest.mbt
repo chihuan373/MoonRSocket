@@ -49,3 +49,27 @@ test "replay is bounded by bytes and frame count" {
   ignore(c.close())
   assert_true(c.journal.entries.is_empty())
 }
+
+///|
+test "reject expired, mismatched or out of range resume and release state" {
+  for
+    f in [
+      @wire.Frame::Resume(b"wrong", 0L, 0L),
+      Resume(b"ok", 1L, 0L),
+      Resume(b"ok", 0L, 1L),
+    ] {
+    let s = server()
+    ignore(s.receive(Setup(@wire.setup_params(token=b"ok"))))
+    assert_true(s.suspend(5L))
+    assert_true(s.restore(f, 6L) is [Send(Failure(0, 4, _)), ..])
+    assert_true(s.is_closed())
+  }
+  let c = client(params=@wire.setup_params(token=b"ok", lifetime_ms=20))
+  ignore(c.start(0L))
+  ignore(c.request_response(@wire.payload(b"x")))
+  assert_true(c.suspend(1L))
+  ignore(c.tick(15L))
+  assert_true(c.tick(21L) is [Deliver(Closed(4, _)), CloseTransport])
+  assert_eq(c.active_count(), 0)
+  assert_true((Some(c.begin_resume(22L)) catch { _ => None }) is None)
+}

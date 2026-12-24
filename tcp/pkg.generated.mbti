@@ -13,11 +13,17 @@ pub async fn accept(@socket.TcpServer, limits? : @MoonRSocket.Limits) -> Connect
 
 pub async fn connect(@socket.Addr, params? : @wire.SetupParams, limits? : @MoonRSocket.Limits) -> Connection
 
+pub async fn reconnect(@socket.Addr, @MoonRSocket.Session) -> Connection
+
+pub async fn resume_accept(@socket.TcpServer, @MoonRSocket.Session) -> Connection
+
 // Errors
 #derive(@debug.Debug)
 pub(all) suberror TransportError {
   ClosedConnection
   PendingLimit
+  SuspendedConnection
+  RejectedResume
 }
 
 // Types and methods
@@ -25,6 +31,7 @@ pub struct Connection {
   session : @MoonRSocket.Session
   // private fields
 }
+pub fn Connection::detach(Self) -> Bool
 pub async fn Connection::dispatch(Self, Array[@MoonRSocket.Action]) -> Unit
 pub async fn Connection::poll(Self) -> @MoonRSocket.Event
 pub fn Connection::shutdown(Self) -> Unit

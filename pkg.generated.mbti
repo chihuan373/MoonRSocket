@@ -66,6 +66,7 @@ pub struct Session {
   // private fields
 }
 pub fn Session::active_count(Self) -> Int32
+pub fn Session::begin_resume(Self, Int64) -> @wire.Frame raise SessionError
 pub fn Session::buffered_bytes(Self) -> Int32
 pub fn Session::cancel(Self, Int32) -> Array[Action] raise SessionError
 pub fn Session::close(Self) -> Array[Action]
@@ -75,6 +76,7 @@ pub fn Session::fail(Self, Int32, Bytes) -> Array[Action] raise SessionError
 pub fn Session::fire_and_forget(Self, @wire.Payload) -> (Int32, Array[Action]) raise SessionError
 pub fn Session::is_closed(Self) -> Bool
 pub fn Session::is_open(Self) -> Bool
+pub fn Session::is_suspended(Self) -> Bool
 pub fn Session::lease(Self, Int32, Int32, metadata? : Bytes) -> Array[Action] raise SessionError
 pub fn Session::metadata_push(Self, Bytes) -> Array[Action] raise SessionError
 pub fn Session::next_wakeup_ms(Self) -> Int32
@@ -87,7 +89,9 @@ pub fn Session::request_channel(Self, @wire.Payload, Int32, complete? : Bool) ->
 pub fn Session::request_n(Self, Int32, Int32) -> Array[Action] raise SessionError
 pub fn Session::request_response(Self, @wire.Payload) -> (Int32, Array[Action]) raise SessionError
 pub fn Session::request_stream(Self, @wire.Payload, Int32) -> (Int32, Array[Action]) raise SessionError
+pub fn Session::restore(Self, @wire.Frame, Int64) -> Array[Action]
 pub fn Session::start(Self, Int64) -> Array[Action] raise SessionError
+pub fn Session::suspend(Self, Int64) -> Bool
 pub fn Session::tick(Self, Int64) -> Array[Action] raise SessionError
 pub fn Session::try_next(Self, Int32, @wire.Payload, last? : Bool) -> Array[Action] raise SessionError
 

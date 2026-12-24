@@ -86,3 +86,104 @@ pub fn Session::replay_from(self : Session, position : Int64) -> Array[Action]? 
   }
   self.journal.replay(position)
 }
+
+///|
+pub fn Session::is_suspended(self : Session) -> Bool {
+  self.phase == Suspended || self.phase == Resuming
+}
+
+///|
+/// Keep stream state across transport loss only when a token was negotiated.
+pub fn Session::suspend(self : Session, now : Int64) -> Bool {
+  if !self.is_open() || self.params.token is None || now < self.now {
+    return false
+  }
+  self.now = now
+  self.phase = Suspended
+  true
+}
+
+///|
+fn Session::expired(self : Session, now : Int64) -> Bool {
+  now < self.now || now - self.now >= self.params.lifetime_ms.to_int64()
+}
+
+///|
+pub fn Session::begin_resume(
+  self : Session,
+  now : Int64,
+) -> @wire.Frame raise SessionError {
+  guard self.is_client &&
+    self.phase == Suspended &&
+    self.params.token is Some(token) else {
+    raise BadState
+  }
+  if self.expired(now) {
+    ignore(self.close())
+    raise BadState
+  }
+  let f = @wire.Frame::Resume(token, self.journal.received, self.journal.first)
+  self.validate_outbound(f)
+  self.phase = Resuming
+  f
+}
+
+///|
+/// Pass the RESUME or RESUME_OK from the replacement transport here.
+/// The returned batch already has positions. Write it without recording again.
+pub fn Session::restore(
+  self : Session,
+  frame : @wire.Frame,
+  now : Int64,
+) -> Array[Action] {
+  if !self.is_suspended() {
+    return self.end_session(0x101, b"unexpected resume", true)
+  }
+  if self.expired(now) {
+    return self.end_session(4, b"expired", !self.is_client)
+  }
+  let position = match frame {
+    Resume(t, received, first) if !self.is_client &&
+      self.params.token == Some(t) &&
+      first <= self.journal.received => received
+    ResumeOk(received) if self.phase == Resuming => received
+    Failure(0, code, detail) => return self.end_session(code, detail, false)
+    _ =>
+      return self.end_session(
+        if self.is_client {
+          0x101
+        } else {
+          4
+        },
+        b"resume rejected",
+        true,
+      )
+  }
+  guard self.replay_from(position) is Some(batch) else {
+    return self.end_session(
+      if self.is_client {
+        0x101
+      } else {
+        4
+      },
+      b"position unavailable",
+      true,
+    )
+  }
+  let out : Array[Action] = []
+  if !self.is_client {
+    out.push(Send(ResumeOk(self.journal.received)))
+  }
+  self.phase = Open
+  self.now = now
+  self.last_ping = now
+  self.last_beat = now
+  for a in batch {
+    out.push(a)
+  }
+  if self.params.lease {
+    self.outbound.reset(now, 0, 0)
+    out.push(self.initial_lease())
+  }
+  out
+}

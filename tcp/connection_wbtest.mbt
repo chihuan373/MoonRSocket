@@ -99,3 +99,49 @@ async test "idle client drives real heartbeat before a reply" {
     }
   })
 }
+
+///|
+async test "TCP replacement replays a lost request and keeps the same live subscription" {
+  @async.with_timeout(6000, () => {
+    @async.with_task_group() <| g => {
+      let listener = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+      defer listener.close()
+      let peer = g.spawn(() => {
+        let a = accept(listener)
+        defer a.shutdown()
+        assert_true(a.poll() is Ready(_))
+        assert_true(a.poll() is Subscribed(1, 1, _))
+        let lost = try {
+          ignore(a.poll())
+          false
+        } catch {
+          SuspendedConnection => true
+          e => raise e
+        }
+        assert_true(lost)
+        let b = resume_accept(listener, a.session)
+        defer b.shutdown()
+        assert_true(b.poll() is Requested(3, _))
+        b.dispatch(b.session.try_next(3, @wire.payload(b"replayed")))
+        b.dispatch(b.session.complete(1))
+      })
+      let addr = listener.local_addr()
+      let c = connect(addr, params=@wire.setup_params(token=b"fixture-token"))
+      defer c.shutdown()
+      let p = @wire.payload(b"price")
+      c.dispatch(c.session.request_stream(p, 1).1)
+      // Failure injection after the transport accepted a request but before writing it.
+      c.session.record_sent(c.session.request_response(p).1)
+      let sent = c.session.positions().0
+      assert_true(c.detach())
+      let d = reconnect(addr, c.session)
+      defer d.shutdown()
+      assert_true(d.poll() is Next(3, q) && q.data == b"replayed")
+      assert_true(d.poll() is Completed(3))
+      assert_true(d.poll() is Completed(1))
+      assert_eq(d.session.active_count(), 0)
+      assert_eq(d.session.positions().0, sent)
+      peer.wait()
+    }
+  })
+}

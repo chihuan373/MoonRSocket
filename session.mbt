@@ -44,6 +44,8 @@ pub(all) suberror SessionError {
 priv enum Phase {
   Fresh
   Open
+  Suspended
+  Resuming
   Ended
 }
 
@@ -186,6 +188,12 @@ pub fn Session::tick(
   if now < self.now {
     raise BadClock
   }
+  if self.is_suspended() && now - self.now >= self.params.lifetime_ms.to_int64() {
+    return self.end_session(4, b"resume expired", false)
+  }
+  if self.is_suspended() {
+    return []
+  }
   self.now = now
   if self.phase != Open {
     return []
@@ -221,6 +229,9 @@ pub fn Session::metadata_push(
 ///|
 pub fn Session::receive(self : Session, f : @wire.Frame) -> Array[Action] {
   if self.phase == Ended {
+    return []
+  }
+  if self.is_suspended() {
     return []
   }
   if f is Failure(0, code, detail) {
@@ -334,6 +345,9 @@ fn Session::handle(self : Session, f : @wire.Frame) -> Array[Action] {
 /// Decode one complete body. Unknown extensions marked IGNORE are skipped.
 pub fn Session::receive_bytes(self : Session, b : Bytes) -> Array[Action] {
   if self.phase == Ended {
+    return []
+  }
+  if self.is_suspended() {
     return []
   }
   if b.length() > self.limits.max_frame {

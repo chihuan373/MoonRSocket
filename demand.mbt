@@ -5,6 +5,9 @@ pub fn Session::request_n(
   id : Int32,
   n : Int32,
 ) -> Array[Action] raise SessionError {
+  if !self.is_open() {
+    raise BadState
+  }
   if self.streams.get(id) is Some(Channel(d)) {
     if d.rx_done {
       raise BadState
@@ -26,6 +29,9 @@ pub fn Session::request_n(
 
 ///|
 fn Session::grant(self : Session, id : Int32, n : Int32) -> Array[Action] {
+  if !self.is_open() {
+    return []
+  }
   if self.streams.get(id) is Some(Channel(d)) {
     if d.tx_done {
       return []

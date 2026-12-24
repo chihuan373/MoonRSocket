@@ -104,3 +104,5 @@ The session splits REQUEST and PAYLOAD messages at `max_frame` (1 MiB by default
 ## Resume positions
 
 A nonempty opaque token in SETUP enables a bounded in-memory replay journal. Supply a fresh, unpredictable token per session. The TCP adapter records outgoing actions automatically. Custom transports call `record_sent` once on each accepted batch. The journal retains at most 1 MiB of encoded frames and 4096 entries. `positions()` reports sent, received and first retained positions.
+
+On transport loss, check `session.is_suspended()` and explicitly use `tcp.reconnect` or `tcp.resume_accept` with the retained session. The latter accepts a replacement for a single selected session. Use a trusted transport, a unique token per connection and a timeout. Call `tick` on detached sessions to expire them after `lifetime_ms`. Explicit shutdown is final. Replay does not guarantee exactly-once application effects.
