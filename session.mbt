@@ -338,6 +338,8 @@ fn Session::handle(self : Session, f : @wire.Frame) -> Array[Action] {
       self.outbound.reset(self.now, ttl, count)
       [Deliver(Leased(ttl, count, metadata))]
     }
+    Resume(_, _, _) if !self.is_client =>
+      self.end_session(0x101, b"RESUME on live transport", true)
     Resume(_, _, _) | ResumeOk(_) => []
     Extension(_, _, true, _) => []
     Extension(_, _, false, _) =>

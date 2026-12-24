@@ -193,14 +193,21 @@ test "resume restarts lease, blocks new traffic and finalizes a rejected client"
 }
 
 ///|
-test "resumable connections count ignored wire frames and skip misplaced handshakes" {
+test "resumable connections count ignored wire frames and reject a second handshake" {
   let s = server()
   ignore(s.receive(Setup(@wire.setup_params(token=b"t"))))
   assert_true(s.receive_bytes(b"\x00\x00\x00\x00\x24\x00").is_empty())
   assert_true(s.receive_bytes(@wire.encode_frame(ResumeOk(1L))).is_empty())
-  assert_true(
-    s.receive_bytes(@wire.encode_frame(Resume(b"t", 1L, 0L))).is_empty(),
-  )
   assert_eq(s.positions().1, 6L)
   assert_true(s.is_open())
+  assert_true(
+    s.receive_bytes(@wire.encode_frame(Resume(b"t", 1L, 0L)))
+    is [Send(Failure(0, 0x101, _)), Deliver(Closed(0x101, _)), CloseTransport],
+  )
+  let restored = server()
+  ignore(restored.receive(Setup(@wire.setup_params(token=b"t"))))
+  assert_true(restored.suspend(1L))
+  let handshake = @wire.Frame::Resume(b"t", 0L, 0L)
+  assert_true(restored.restore(handshake, 2L) is [Send(ResumeOk(0L))])
+  assert_true(restored.receive(handshake) is [Send(Failure(0, 0x101, _)), ..])
 }
