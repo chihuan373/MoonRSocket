@@ -94,3 +94,5 @@ Call `fire_and_forget(payload)` and dispatch the returned actions once. The peer
 ## Bidirectional demand
 
 Use `request_channel(first, n)` to grant n responses. The peer receives `ChannelOpened` and grants one subsequent item for an open input. Dispatch returned actions in order. Each endpoint can use `request_n` to request more items from the other direction.
+
+Use `complete_send(id)` to half-close or `try_next(id, payload, last=true)` to finish with data. `Completed(id)` ends only the incoming direction of a channel. Requester cancellation or a stream error ends both directions.

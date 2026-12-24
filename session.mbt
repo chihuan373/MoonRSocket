@@ -275,12 +275,7 @@ pub fn Session::receive(self : Session, f : @wire.Frame) -> Array[Action] {
     }
     RequestN(id, n) => self.grant(id, n)
     Next(id, p, last) => self.incoming_next(id, p, last)
-    Complete(id) =>
-      if self.local_id(id) && self.streams.remove_and_get(id) is Some(_) {
-        [Deliver(Completed(id))]
-      } else {
-        []
-      }
+    Complete(id) => self.finish_rx(id)
     Failure(id, code, detail) =>
       if self.streams.remove_and_get(id) is Some(_) {
         [Deliver(Failed(id, code, detail))]

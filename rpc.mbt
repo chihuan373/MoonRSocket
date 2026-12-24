@@ -145,7 +145,7 @@ fn Session::incoming_next(
     }
     d.rx -= 1L
     if last {
-      self.streams.remove(id)
+      ignore(self.finish_rx(id))
       return [Deliver(Next(id, p)), Deliver(Completed(id))]
     }
     return [Deliver(Next(id, p))]
@@ -210,7 +210,7 @@ pub fn Session::try_next(
     d.tx -= 1L
   }
   if final_item {
-    self.streams.remove(id)
+    self.finish_tx(id, stream)
   } else if stream is Many(n) {
     self.streams[id] = Many(n - 1L)
   }
@@ -223,8 +223,7 @@ pub fn Session::complete(
   self : Session,
   id : Int32,
 ) -> Array[Action] raise SessionError {
-  ignore(self.responder(id))
-  self.streams.remove(id)
+  self.finish_tx(id, self.responder(id))
   [Send(Complete(id))]
 }
 
