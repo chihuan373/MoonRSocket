@@ -1,0 +1,6 @@
+import {
+  "chihuan373/MoonRSocket/wire",
+  "moonbitlang/core/encoding/hex",
+}
+
+pkgtype(kind: "executable")

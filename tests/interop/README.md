@@ -34,3 +34,15 @@ rsocket-java 1.1.5: 4/5 items sent, CANCEL observed, 3 unary calls verified
 ```
 
 The MoonBit responder separately asserts that C cannot be sent without the second grant. These checks use event boundaries, not timing guesses. If the Java step is unavailable, report it as unverified even if all offline tests pass.
+
+## Deterministic differential corpus
+
+Run from the root with JDK 17, Maven and MoonBit:
+
+```sh
+moon run --target wasm --deny-warn examples/differential > _build/diff.txt
+head -100 _build/diff.txt | diff -u tests/fixtures/fixed.hex -
+mvn -B -ntp -q -f tests/oracle/java/pom.xml compile exec:java -Dexec.mainClass=Differential "-Dexec.args=$PWD/_build/diff.txt"
+```
+
+Rows 0–99 are frozen TCP packets. Rows 100–10099 use the same seed (373) but independent encoders in Java and MoonBit. Each MoonBit frame round-trips, and the reference packets must match byte for byte. The last 1,000 rows are distinct truncated REQUEST_N bodies without transport prefixes. Both decoders must reject these. Replay a mismatch by row and seed from the exception. This negative corpus tests one failure family, not arbitrary malformed traffic.
