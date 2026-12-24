@@ -1,6 +1,6 @@
 # Interoperability profile
 
-MoonRSocket implements a subset of [RSocket 1.0](https://github.com/rsocket/rsocket/blob/0f6e5554a5f9abbb1c6c7ec2138d2f3e0ab280e8/Protocol.md) over TCP. Both roles are available in MoonBit. The external interop test covers a MoonBit client and a Java responder.
+MoonRSocket implements a subset of [RSocket 1.0](https://github.com/rsocket/rsocket/blob/0f6e5554a5f9abbb1c6c7ec2138d2f3e0ab280e8/Protocol.md) over TCP. Both roles are available in MoonBit. [External interop tests](../tests/interop/README.md#role-reversal) exercise both connection roles against rsocket-java 1.1.5.
 
 | Operation | Supported behavior | Regression evidence |
 | --- | --- | --- |
@@ -33,8 +33,8 @@ The final goal is full RSocket 1.0 conformance over TCP. Each applicable protoco
 
 | Area | Current support | Final acceptance checks |
 | --- | --- | --- |
-| Connection metadata | Bidirectional `METADATA_PUSH` on TCP, including Java interop | Repeat with a Java client and MoonBit server. Interleave pushes, cancellation and multiple paused streams. Verify exact bytes and unchanged demand. |
-| Interactions | All four models, either initiator | Test both roles with Java. Verify stream ID parity, independent demand and half-close in both directions. |
+| Connection metadata | Bidirectional `METADATA_PUSH` on TCP, including Java interop | Java client and MoonBit server exchange binary metadata with two paused streams and cancellation. Verify exact bytes and unchanged demand. |
+| Interactions | All four models, either initiator | Both roles tested with Java. Verify stream ID parity, independent demand and half-close in both directions. |
 | Framing | TCP and bounded protocol reassembly | Interleave fragments, cancel mid-message and account for one credit per logical payload. |
 | Connection lifecycle | SETUP, KEEPALIVE, LEASE and optional RESUME/RESUME_OK | Test lease expiry and exhaustion, resume positions, replay, rejection and cleanup. |
 | Extensions and exceptions | EXT envelope, IGNORE and graceful drain | Check EXT, IGNORE, reserved flags, invalid sequences, error codes and stream vs. connection termination against the specification. |

@@ -46,3 +46,14 @@ mvn -B -ntp -q -f tests/oracle/java/pom.xml compile exec:java -Dexec.mainClass=D
 ```
 
 Rows 0–99 are frozen TCP packets. Rows 100–10099 use the same seed (373) but independent encoders in Java and MoonBit. Each MoonBit frame round-trips, and the reference packets must match byte for byte. The last 1,000 rows are distinct truncated REQUEST_N bodies without transport prefixes. Both decoders must reject these. Replay a mismatch by row and seed from the exception. This negative corpus tests one failure family, not arbitrary malformed traffic.
+
+## Role reversal
+
+Build native targets, then run the two real TCP directions from the project root:
+
+```sh
+moon build --target native
+mvn -B -ntp -q -f tests/oracle/java/pom.xml compile exec:java -Dexec.mainClass=Roles "-Dexec.args=$PWD/_build/native/debug/build/cmd/peer/peer"
+```
+
+The [Java harness](../oracle/java/src/main/java/Roles.java) starts the [native peer](../../cmd/peer/main.mbt) as both a client and a server. The 24 combinations are four models × two directions × empty, short and 2 KiB payloads. Java fragments at 128 bytes and the MoonBit client at 256. The Java client also pauses two subscriptions, exchanges the binary metadata 00 ff, cancels both, and checks an ordered RPC barrier. A lost cancellation fails the process.

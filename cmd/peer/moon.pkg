@@ -1,0 +1,16 @@
+import {
+  "chihuan373/MoonRSocket" @rs,
+  "chihuan373/MoonRSocket/tcp",
+  "moonbitlang/core/env",
+  "chihuan373/MoonRSocket/wire",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/socket",
+}
+
+supported_targets = "native"
+
+options(
+  "allow-experimental-packages": true,
+)
+
+pkgtype(kind: "executable")

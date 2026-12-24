@@ -50,3 +50,9 @@ jobs:
           if [ -x "$client.exe" ]; then client="$client.exe"; fi
           test -x "$client"
           mvn -B -ntp -q -f tests/oracle/java/pom.xml compile exec:java -Dexec.mainClass=Interop "-Dexec.args=$client"
+      - name: Four interaction models with both Java roles
+        run: |
+          peer="$PWD/_build/native/debug/build/cmd/peer/peer"
+          if [ -x "$peer.exe" ]; then peer="$peer.exe"; fi
+          test -x "$peer"
+          mvn -B -ntp -q -f tests/oracle/java/pom.xml compile exec:java -Dexec.mainClass=Roles "-Dexec.args=$peer"
