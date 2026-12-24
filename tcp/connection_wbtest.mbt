@@ -145,3 +145,46 @@ async test "TCP replacement replays a lost request and keeps the same live subsc
     }
   })
 }
+
+///|
+async test "loopback batches up to 128 RPCs and replies in reverse order" {
+  @async.with_timeout(15000, () => {
+    @async.with_task_group() <| g => {
+      let listener = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+      defer listener.close()
+      let sizes = [1, 16, 64, 128]
+      let peer = g.spawn(() => {
+        let s = accept(listener)
+        defer s.shutdown()
+        guard s.poll() is Ready(_) else { fail("setup") }
+        for n in sizes {
+          let ids = []
+          for _ in 0..<n {
+            guard s.poll() is Requested(id, _) else { fail("request") }
+            ids.push(id)
+          }
+          assert_eq(s.session.active_count(), n)
+          for i in 0..<n {
+            s.dispatch(s.session.complete(ids[n - 1 - i]))
+          }
+        }
+      })
+      let c = connect(listener.local_addr())
+      defer c.shutdown()
+      for n in sizes {
+        let ids = []
+        for _ in 0..<n {
+          let (id, a) = c.session.request_response(@wire.payload(b"x"))
+          ids.push(id)
+          c.dispatch(a)
+        }
+        assert_eq(c.session.active_count(), n)
+        for i in 0..<n {
+          assert_true(c.poll() == Completed(ids[n - 1 - i]))
+        }
+        assert_eq(c.session.active_count(), 0)
+      }
+      peer.wait()
+    }
+  })
+}

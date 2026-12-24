@@ -57,3 +57,7 @@ mvn -B -ntp -q -f tests/oracle/java/pom.xml compile exec:java -Dexec.mainClass=R
 ```
 
 The [Java harness](../oracle/java/src/main/java/Roles.java) starts the [native peer](../../cmd/peer/main.mbt) as both a client and a server. The 24 combinations are four models × two directions × empty, short and 2 KiB payloads. Java fragments at 128 bytes and the MoonBit client at 256. The Java client also pauses two subscriptions, exchanges the binary metadata 00 ff, cancels both, and checks an ordered RPC barrier. A lost cancellation fails the process.
+
+## Regressions
+
+Run `moon test regression_wbtest.mbt` for the 10,000-cycle seeded trace, malformed fields, peer ID wrap and interrupted fragments. Before the fixes the last two cases failed: after ID exhaustion a valid new ID was rejected, and producer cancellation discarded the bytes but left the requester active. The TCP test suite also runs batches of 1, 16, 64 and 128 pending calls with reversed replies.

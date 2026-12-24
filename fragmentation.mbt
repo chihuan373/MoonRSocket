@@ -52,7 +52,14 @@ fn Session::reject_piece(self : Session, id : Int32) -> Array[Action] {
 /// Reserve request IDs at the first fragment so interleaved requests may finish out of order.
 fn Session::assemble(self : Session, f : @wire.Frame) -> Array[Action] {
   match f {
-    Cancel(id) | Failure(id, _, _) => self.drop_partial(id)
+    Cancel(id) if self.partials.contains(id) => {
+      self.drop_partial(id)
+      if self.streams.remove_and_get(id) is Some(_) {
+        return [Deliver(Cancelled(id))]
+      }
+      return []
+    }
+    Failure(id, _, _) => self.drop_partial(id)
     Complete(id) =>
       if self.partials.contains(id) {
         return self.reject_piece(id)
@@ -68,6 +75,23 @@ fn Session::assemble(self : Session, f : @wire.Frame) -> Array[Action] {
   if !(inner is Next(_, _, _)) {
     if self.streams.contains(id) || self.partials.contains(id) {
       return []
+    }
+    // A peer may restart its sequence after exhaustion, skipping live IDs.
+    let max_peer = if self.is_client { 2147483646 } else { 2147483647 }
+    if id <= self.last_peer &&
+      self.last_peer >=
+      max_peer - 2 * (self.streams.length() + self.partials.length()) {
+      let mut next = self.last_peer.to_int64() + 2L
+      while next <= max_peer.to_int64() &&
+            (
+              self.streams.contains(next.to_int()) ||
+              self.partials.contains(next.to_int())
+            ) {
+        next += 2L
+      }
+      if next > max_peer.to_int64() {
+        self.last_peer = 0
+      }
     }
     if self.local_id(id) || id <= self.last_peer {
       return self.end_session(0x101, b"invalid request stream id", true)
