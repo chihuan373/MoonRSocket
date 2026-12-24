@@ -100,3 +100,7 @@ Use `complete_send(id)` to half-close or `try_next(id, payload, last=true)` to f
 ## Fragmentation
 
 The session splits REQUEST and PAYLOAD messages at `max_frame` (1 MiB by default). Dispatch all returned frames in order. One logical item consumes one credit. `max_message` bounds metadata plus data (4 MiB), `max_reassembly` bounds partial content per connection (8 MiB), and `max_pending` must fit the encoded batch including prefixes. `buffered_bytes()` reports logical bytes retained for incomplete messages.
+
+## Resume positions
+
+A nonempty opaque token in SETUP enables a bounded in-memory replay journal. Supply a fresh, unpredictable token per session. The TCP adapter records outgoing actions automatically. Custom transports call `record_sent` once on each accepted batch. The journal retains at most 1 MiB of encoded frames and 4096 entries. `positions()` reports sent, received and first retained positions.

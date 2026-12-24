@@ -15,6 +15,8 @@ pub fn payload(data : Bytes, metadata? : Bytes) -> Payload {
 /// The integer in a stream frame is the stream ID.
 #derive(Eq, Debug)
 pub(all) enum Frame {
+  Resume(Bytes, Int64, Int64)
+  ResumeOk(Int64)
   Lease(Int32, Int32, Bytes?)
   Setup(SetupParams)
   Keepalive(Bool, Int64, Bytes)
@@ -81,7 +83,7 @@ fn put24(out : @buffer.Buffer, n : Int32) -> Unit {
 
 ///|
 fn connection_only(tag : Int32) -> Bool {
-  tag == 1 || tag == 2 || tag == 3 || tag == 12
+  tag == 1 || tag == 2 || tag == 3 || tag == 12 || tag == 13 || tag == 14
 }
 
 ///|
@@ -139,12 +141,25 @@ pub fn encode_frame(frame : Frame) -> Bytes raise FrameError {
         out.write_bytesview(b)
       }
     }
+    Resume(t, r, a) => {
+      head(out, 0, 13, 0)
+      out.write_int_be(0x10000)
+      put_token(out, t)
+      put_position(out, r)
+      put_position(out, a)
+    }
+    ResumeOk(r) => {
+      head(out, 0, 14, 0)
+      put_position(out, r)
+    }
     Setup(s) => {
       head(
         out,
         0,
         1,
-        metadata_flag(s.initial) | (if s.lease { 0x40 } else { 0 }),
+        metadata_flag(s.initial) |
+        (if s.token is Some(_) { 0x80 } else { 0 }) |
+        (if s.lease { 0x40 } else { 0 }),
       )
       put_setup(out, s)
     }
@@ -263,6 +278,24 @@ pub fn decode_frame(b : Bytes) -> Frame raise FrameError {
           None
         },
       )
+    }
+    13 => {
+      require(b, 6, 6, "resume")
+      if read32(b, 6) != 0x10000 {
+        raise Unsupported(13, 6)
+      }
+      let t = read_token(b, 10)
+      let i = 12 + t.length()
+      if b.length() != i + 16 {
+        raise Invalid("resume_length", i)
+      }
+      Resume(t, position(b, i), position(b, i + 8))
+    }
+    14 => {
+      if b.length() != 14 {
+        raise Invalid("resume_ok", 6)
+      }
+      ResumeOk(position(b, 6))
     }
     1 => Setup(read_setup(b, flags))
     3 => {

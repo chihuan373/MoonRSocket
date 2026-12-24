@@ -60,6 +60,7 @@ pub struct Session {
   priv is_client : Bool
   priv mut phase : Phase
   priv mut params : @wire.SetupParams
+  priv journal : Journal
   priv inbound : Permit
   priv outbound : Permit
   priv mut now : Int64
@@ -88,6 +89,7 @@ fn create(
     },
     last_peer: 0,
     phase: Fresh,
+    journal: journal(),
     inbound: permit(),
     outbound: permit(),
     now: 0L,
@@ -158,6 +160,7 @@ fn Session::end_session(
   }
   self.phase = Ended
   self.streams.clear()
+  self.journal.entries.clear()
   self.partials.clear()
   self.buffered = 0
   let out : Array[Action] = []
@@ -193,7 +196,7 @@ pub fn Session::tick(
   if self.is_client &&
     now - self.last_ping >= self.params.interval_ms.to_int64() {
     self.last_ping = now
-    return [Send(Keepalive(true, 0L, b""))]
+    return [Send(Keepalive(true, self.journal.received, b""))]
   }
   []
 }
@@ -230,6 +233,9 @@ pub fn Session::receive(self : Session, f : @wire.Frame) -> Array[Action] {
     self.confirmed = true
   }
   if self.phase == Fresh {
+    if f is Resume(_, _, _) {
+      return self.end_session(4, b"no previous session", true)
+    }
     guard !self.is_client && f is Setup(s) else {
       return self.end_session(1, b"expected SETUP", true)
     }
@@ -247,6 +253,12 @@ pub fn Session::receive(self : Session, f : @wire.Frame) -> Array[Action] {
     }
     return [Deliver(Ready(s))]
   }
+  if self.params.token is Some(_) && tracked(f) {
+    let b = @wire.encode_frame(f) catch {
+      _ => return self.end_session(0x101, b"invalid frame", true)
+    }
+    self.journal.received += b.length().to_int64()
+  }
   self.assemble(f)
 }
 
@@ -256,7 +268,7 @@ fn Session::handle(self : Session, f : @wire.Frame) -> Array[Action] {
     Keepalive(reply, _, data) => {
       self.last_beat = self.now
       if reply {
-        [Send(Keepalive(false, 0L, data))]
+        [Send(Keepalive(false, self.journal.received, data))]
       } else {
         []
       }
@@ -269,6 +281,8 @@ fn Session::handle(self : Session, f : @wire.Frame) -> Array[Action] {
       self.outbound.reset(self.now, ttl, count)
       [Deliver(Leased(ttl, count, metadata))]
     }
+    Resume(_, _, _) | ResumeOk(_) =>
+      self.end_session(0x101, b"unexpected resume", true)
     Setup(_) => []
     MetadataPush(bytes) => [Deliver(MetadataPushed(bytes))]
     Cancel(id) =>

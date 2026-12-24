@@ -88,6 +88,7 @@ pub async fn Connection::dispatch(
     raise ClosedConnection
   }
   errdefer self.shutdown()
+  self.session.record_sent(actions)
   for action in actions {
     match action {
       Send(frame) => {
