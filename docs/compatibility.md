@@ -1,6 +1,6 @@
 # Interoperability profile
 
-MoonRSocket implements a subset of [RSocket 1.0](https://github.com/rsocket/rsocket/blob/0f6e5554a5f9abbb1c6c7ec2138d2f3e0ab280e8/Protocol.md) over TCP. Both roles are available in MoonBit. [External interop tests](../tests/interop/README.md#role-reversal) exercise both connection roles against rsocket-java 1.1.5.
+MoonRSocket targets [RSocket 1.0](https://github.com/rsocket/rsocket/blob/0f6e5554a5f9abbb1c6c7ec2138d2f3e0ab280e8/Protocol.md) over TCP. Both roles are available in MoonBit. [External interop tests](../tests/interop/README.md#role-reversal) exercise both connection roles against rsocket-java 1.1.5.
 
 | Operation | Supported behavior | Regression evidence |
 | --- | --- | --- |
@@ -8,7 +8,7 @@ MoonRSocket implements a subset of [RSocket 1.0](https://github.com/rsocket/rsoc
 | Envelope | Big-endian, 3-byte length excluding itself, 6-byte header. Validate before accepting a body. | [All split points, multiple frames, EOF, length cap](../wire/tcp_framer_test.mbt) |
 | Setup | Version 1.0, opaque initial payload, ASCII MIME names, no acknowledgement. Optional lease negotiation and opaque resume token. | [Handshake and controlled time](../session_wbtest.mbt) |
 | KEEPALIVE | Respond once with echoed bytes, include the received position when resumable. Client sends periodic requests. | [Idle TCP and partial reads](../tcp/connection_wbtest.mbt) |
-| Request-response | One payload or empty complete, cancellation or error. Client IDs start at 1 and server IDs at 2. Both increase by 2. Unknown late terminal frames are ignored. | [Out-of-order RPC](../rpc_wbtest.mbt) |
+| Request-response | One payload or empty complete, cancellation or error. Client IDs start at 1 and server IDs at 2. Both increase by 2. Late terminal frames on unknown streams are ignored. | [Out-of-order RPC](../rpc_wbtest.mbt) |
 | Request-stream | Positive 31-bit grants, checked 64-bit accumulation, independent credit per stream. No payload retained when blocked. | [Demand and overflow](../demand_wbtest.mbt) |
 | Cancellation | Terminate immediately. A racing final item cannot reopen a stream. Duplicate active requests are ignored. | [Races, capacity and cleanup](../lifecycle_wbtest.mbt) |
 | Unexpected input | Reserved flags ignored. COMPLETE overrides FOLLOWS. A unary item implicitly completes. Unsupported non-ignorable frames fail closed. | [Protocol exceptions](../interop_wbtest.mbt) |
@@ -17,27 +17,21 @@ MoonRSocket implements a subset of [RSocket 1.0](https://github.com/rsocket/rsoc
 | Lease and resume | Expiring symmetric permits. Bounded replay across explicit TCP replacement. | [Leases](../lease_wbtest.mbt), [positions](../resume_wbtest.mbt), [TCP](../tcp/connection_wbtest.mbt) |
 | EXT and shutdown | Opaque extension payload. Unknown mandatory types close the connection. CONNECTION_CLOSE drains active streams. | [Errors and extensions](../interop_wbtest.mbt) |
 
-## Ownership and errors
-
-Drive each TCP connection from one task. Pass actions from its own session directly to dispatch in order. Await each dispatch before the next operation. Poll until the next application event, then handle it promptly. The adapter advances the clock while polling, clamping backward time changes. It has no independent keepalive task. Put an application timeout around long operations, including initial setup and writes. Call shutdown in a defer block.
-
-The framer retains at most one partial frame, with a default 1 MiB body cap (protocol maximum 16,777,215). Each socket read takes at most 8 KiB. Received bodies are processed in order. Invalid framing or a partial packet at EOF raises and closes the socket. A clean EOF produces a Closed event. A stream failure releases just that stream. Close releases all streams.
-
-The default active limit is 128 streams per connection. A request rejected by the remote capacity limit receives REJECTED (0x202). Pending output is serialized, with one packet in flight and a default 4 MiB packet budget including the TCP prefix. The native writer submits at most 16 KiB at once. A local payload over the frame cap raises InvalidPayload. A credit shortage or a packet exceeding the pending budget raises WouldBlock without consuming credit. A grant only remedies a credit shortage. Once a send has been accepted, transport failure closes the session rather than replaying the item.
-
 ## Conformance target
 
-**终验目标是完整符合 RSocket 1.0 协议。** 当前的双向元数据推送已在 TCP 上实测。终验将逐条核对规范要求，补齐下表中的缺项，并公开测试结果与差异。当前版本尚未达到完整符合性。
+终验目标是完整符合 RSocket 1.0 协议。见[条款与测试索引](conformance.md)及[设计与资源限制](architecture.md)。这里报告实现行为和验证范围，未取得第三方符合性认证。
 
-The final goal is full RSocket 1.0 conformance over TCP. Each applicable protocol requirement will be mapped to executable tests.
-
-| Area | Current support | Final acceptance checks |
+| Evidence | Scope | Limits |
 | --- | --- | --- |
-| Connection metadata | Bidirectional `METADATA_PUSH` on TCP, including Java interop | Java client and MoonBit server exchange binary metadata with two paused streams and cancellation. Verify exact bytes and unchanged demand. |
-| Interactions | All four models, either initiator | Both roles tested with Java. Verify stream ID parity, independent demand and half-close in both directions. |
-| Framing | TCP and bounded protocol reassembly | Interleave fragments, cancel mid-message and account for one credit per logical payload. |
-| Connection lifecycle | SETUP, KEEPALIVE, LEASE and optional RESUME/RESUME_OK | Test lease expiry and exhaustion, resume positions, replay, rejection and cleanup. |
-| Extensions and exceptions | EXT envelope, IGNORE and graceful drain | Check EXT, IGNORE, reserved flags, invalid sequences, error codes and stream vs. connection termination against the specification. |
+| [Codec oracle](../tests/interop/README.md#deterministic-differential-corpus) | Named fixtures and independent packet encoders, including LEASE, RESUME, RESUME_OK and EXT | The 1,000 invalid bodies are truncated REQUEST_N frames. Other mutations run in the MoonBit suite. |
+| [TCP interop](../tests/interop/README.md#role-reversal) | Both Java roles, four models, fragmentation, two paused subscriptions and binary metadata | No Java lease or resume handshake test. The two connection roles are exercised on separate connections. |
+| [Session tests](../interop_wbtest.mbt) and [loopback](../tcp/connection_wbtest.mbt) | Controlled time, closure, suspension, socket replacement, replay and concurrent streams | One selected suspended session per replacement. No automatic reconnect or persistent store. |
+
+## Ownership and errors
+
+A single task owns each connection. Await each dispatch before starting another operation. Poll promptly to drive control frames and timers. Apply application deadlines to setup, writes and resume. Call shutdown on a live connection when finished. On a detached connection call `session.close()` to abandon retained state.
+
+Unrecoverable stream errors retire that ID. Connection errors end the session. With no resume token a clean EOF delivers Closed and a truncated packet raises. With a token, transport loss can suspend the session. Only complete tracked frames advance the received position. See [failure handling](architecture.md#failure-handling).
 
 ### Connection-level metadata on the wire
 

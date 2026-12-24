@@ -154,4 +154,10 @@ moon run examples/telemetry
 - [订单](examples/orders/main.mbt)让一个查询失败，再验证进度订阅仍能完成。
 - [遥测](examples/telemetry/main.mbt)在第一个分片后模拟断线，恢复时仅重放缺失的分片。
 
+## 在另一个模块中验证
+
+在仓库根目录用 PowerShell 7 执行 `pwsh -File .github/scripts/verify.ps1`。脚本调用 `moon package --list`，解压本地包，将行情示例复制到单独的应用模块，在临时工作区中引用该包，并用 Wasm 运行。脚本不会上传包。
+
+[条款与测试索引](docs/conformance.md)按规范行号列出受测行为。[资源限制](docs/architecture.md)说明请求额度、重组空间、恢复窗口以及断线后的处理。
+
 更多细节见[协议验证](docs/compatibility.md)、[Java 联调](tests/interop/README.md)和[性能基准](docs/benchmarks.md)。本项目按 Apache-2.0 许可发布。

@@ -2,9 +2,19 @@
 
 MoonRSocket is an independent MoonBit implementation of [RSocket 1.0](https://github.com/rsocket/rsocket/blob/0f6e5554a5f9abbb1c6c7ec2138d2f3e0ab280e8/Protocol.md) over TCP, licensed under Apache-2.0.
 
-**终验目标是完整符合 RSocket 1.0 协议。** 已实现四种交互模型、连接级元数据推送（`METADATA_PUSH`）、双端请求、分片、租约与可选会话恢复。参见[中文可运行指南](README.mbt.md)和[协议符合性表](docs/compatibility.md#conformance-target)。
+**终验目标是完整符合 RSocket 1.0 协议。** 已实现四种交互模型、连接级元数据推送（`METADATA_PUSH`）、双端请求、分片、租约与可选会话恢复。参见[中文可运行指南](README.mbt.md)和[条款与测试索引](docs/conformance.md)。
 
 Both peers can initiate requests. See [executable examples](README.mbt.md), [interoperability evidence and limits](docs/compatibility.md#conformance-target) and [native benchmarks](docs/benchmarks.md).
+
+## Verification paths
+
+| What to check | Reproduction |
+| --- | --- |
+| Protocol behavior | [Clause index](docs/conformance.md), [architecture and limits](docs/architecture.md), [regressions](regression_wbtest.mbt) |
+| External compatibility | [Packet oracle and loopback](tests/interop/README.md), pinned to rsocket-java 1.1.5 |
+| Independent consumer | Run `pwsh -File .github/scripts/verify.ps1` with PowerShell 7. A separate module uses the unpacked local archive in a MoonBit workspace. |
+| Examples | [Market feed](examples/market/main.mbt), [order tracking](examples/orders/main.mbt), [resumable telemetry](examples/telemetry/main.mbt) |
+| Continuous checks | [CI runs](https://github.com/chihuan373/MoonRSocket/actions/workflows/ci.yml) report core, oracle, interop, examples and native benchmarks separately. |
 
 ## Try a real TCP stream
 
@@ -73,7 +83,7 @@ Run `moon run examples/replay`. The first chunk ends mid-prefix and the second f
 
 ## Driving a session
 
-Create a client or server. Call start once on the client, then feed unprefixed bodies with receive_bytes. For trusted frames use receive. Dispatch each returned action in order. Drive tick with monotonic milliseconds from a shared origin per endpoint, including idle periods, and call close on transport loss. Set `lease=true` in `setup_params` for symmetric leases. Both sides initially grant `max_streams` requests for 60 seconds. Renew explicitly with `session.lease(ttl_ms, count)`. A new lease replaces the previous one. Existing streams retain their credit. There is no setup acknowledgement.
+Create a client or server. Call start once on the client, then feed unprefixed bodies with receive_bytes. For trusted frames use receive. Dispatch each returned action in order. Drive tick with monotonic milliseconds from a shared origin per endpoint, including idle periods, and call close for final shutdown. On a resumable transport failure use suspend before replacing the connection. Set `lease=true` in `setup_params` for symmetric leases. Both sides initially grant `max_streams` requests for 60 seconds. Renew explicitly with `session.lease(ttl_ms, count)`. A new lease replaces the previous one. Existing streams retain their credit. There is no setup acknowledgement.
 
 ## Unary RPC
 
@@ -93,7 +103,7 @@ Call `fire_and_forget(payload)` and dispatch the returned actions once. The peer
 
 ## Bidirectional demand
 
-Use `request_channel(first, n)` to grant n responses. The peer receives `ChannelOpened` and grants one subsequent item for an open input. Dispatch returned actions in order. Each endpoint can use `request_n` to request more items from the other direction.
+Use `request_channel(first, n)` to grant n responses. The peer receives `ChannelOpened` and sends an initial REQUEST_N even for a completed opening. Only an open input may use the grant. Dispatch returned actions in order. Each endpoint can use `request_n` to request more items from the other direction.
 
 Use `complete_send(id)` to half-close or `try_next(id, payload, last=true)` to finish with data. `Completed(id)` ends only the incoming direction of a channel. Requester cancellation or a stream error ends both directions.
 

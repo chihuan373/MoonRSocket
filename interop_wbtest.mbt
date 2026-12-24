@@ -211,3 +211,33 @@ test "resumable connections count ignored wire frames and reject a second handsh
   assert_true(restored.restore(handshake, 2L) is [Send(ResumeOk(0L))])
   assert_true(restored.receive(handshake) is [Send(Failure(0, 0x101, _)), ..])
 }
+
+///|
+test "metadata length overrun honors IGNORE without accepting the bad request" {
+  let (_, s) = pair()
+  assert_true(
+    s.receive_bytes(b"\x00\x00\x00\x01\x13\x00\x00\x00\x02a").is_empty(),
+  )
+  assert_eq(s.active_count(), 0)
+  assert_true(
+    s.receive_bytes(b"\x00\x00\x00\x01\x11\x00\x00\x00\x02a")
+    is [Send(Failure(0, 0x101, _)), Deliver(Closed(0x101, _)), CloseTransport],
+  )
+}
+
+///|
+test "setup and resume on business streams are invalid first frames" {
+  for tag in [b"\x00\x00\x00\x01\x04\x00", b"\x00\x00\x00\x01\x34\x00"] {
+    assert_true(
+      server().receive_bytes(tag)
+      is [Send(Failure(0, 1, _)), Deliver(Closed(1, _)), CloseTransport],
+    )
+  }
+  for
+    params in [
+      @wire.setup_params(interval_ms=0),
+      @wire.setup_params(lifetime_ms=0),
+    ] {
+    assert_true((Some(client(params~).start(0L)) catch { _ => None }) is None)
+  }
+}
