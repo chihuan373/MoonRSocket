@@ -16,6 +16,9 @@ jobs:
       - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
       - run: moon version --all
       - run: moon update
+      - name: Require moonc 1.0.0-rc3 or newer
+        shell: pwsh
+        run: ./.github/scripts/compiler.ps1
       - run: moon check --deny-warn
       - run: moon check --target wasm --deny-warn
       - name: Check native regressions and count distinct source tests
@@ -47,6 +50,9 @@ jobs:
       - name: Verify documentation and test a consumer against the local package
         shell: pwsh
         run: ./.github/scripts/verify.ps1
+      - name: Install from Mooncakes and verify public interfaces
+        shell: pwsh
+        run: ./.github/scripts/consumer.ps1
       - name: Record per-file coverage
         shell: bash
         run: |
@@ -167,3 +173,42 @@ jobs:
             echo
             sed 's/^/    /' bench.log
           } >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: Release (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+      - run: moon version --all
+      - name: Require moonc 1.0.0-rc3 or newer
+        shell: pwsh
+        run: ./.github/scripts/compiler.ps1
+      - name: Initialize Windows x64 compiler
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
+          "INCLUDE=$env:INCLUDE" >> $env:GITHUB_ENV
+          "LIB=$env:LIB" >> $env:GITHUB_ENV
+          "MOON_CC=$((Get-Command clang-cl.exe).Source)" >> $env:GITHUB_ENV
+          Split-Path -Parent (Get-Command link.exe).Source | Out-File -FilePath $env:GITHUB_PATH -Append
+      - run: moon test --target wasm --release --deny-warn
+      - run: moon test --target native --release --deny-warn
+      - run: moon run --target native --release --deny-warn cmd/demo
+      - run: moon build --target native --release --deny-warn cmd/inspect
+      - name: Run the inspector as a standalone process
+        shell: pwsh
+        run: |
+          $cli = "_build/native/release/build/cmd/inspect/inspect"
+          if (Test-Path "$cli.exe") { $cli += '.exe' }
+          python3 tests/check_inspector.py $cli
