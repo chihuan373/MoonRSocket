@@ -113,6 +113,13 @@ jobs:
           test -x "$peer"
           mvn -B -ntp -q -f tests/oracle/java/pom.xml compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java -Dexec.mainClass=Roles "-Dexec.args=$peer"
 
+      - name: Recover a live Java subscription and enforce a negotiated lease
+        run: |
+          peer="$PWD/_build/native/debug/build/cmd/peer/peer"
+          if [ -x "$peer.exe" ]; then peer="$peer.exe"; fi
+          test -x "$peer"
+          mvn -B -ntp -q -f tests/oracle/java/pom.xml compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java -Dexec.mainClass=Recovery "-Dexec.args=$peer"
+
   examples:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

@@ -24,7 +24,7 @@ MoonRSocket targets [RSocket 1.0](https://github.com/rsocket/rsocket/blob/0f6e55
 | Evidence | Scope | Limits |
 | --- | --- | --- |
 | [Codec oracle](../tests/interop/README.md#deterministic-differential-corpus) | Named fixtures and independent packet encoders, including LEASE, RESUME, RESUME_OK and EXT | The 1,000 invalid bodies are truncated REQUEST_N frames. Other mutations run in the MoonBit suite. |
-| [TCP interop](../tests/interop/README.md#role-reversal) | Both Java roles, four models, fragmentation, two paused subscriptions and binary metadata | No Java lease or resume handshake test. The two connection roles are exercised on separate connections. |
+| [TCP interop](../tests/interop/README.md#role-reversal) | Both Java roles, four models, fragmentation, two paused subscriptions and binary metadata | [Lease and resume](../tests/interop/README.md#lease-and-resume) each run with a Java server and a MoonBit client. The reverse handshake direction is untested. |
 | [Session tests](../interop_wbtest.mbt) and [loopback](../tcp/connection_wbtest.mbt) | Controlled time, closure, suspension, socket replacement, replay and concurrent streams | One selected suspended session per replacement. No automatic reconnect or persistent store. |
 
 ## Ownership and errors

@@ -100,10 +100,12 @@ async fn main {
   @async.with_timeout(25000, () => {
     let args = @env.args()
     let addr = @socket.Addr::parse("127.0.0.1:\{args[2]}")
-    if args[1] == "server" {
-      serve(addr)
-    } else {
-      run_client(addr)
+    match args[1] {
+      "server" => serve(addr)
+      "client" => run_client(addr)
+      "lease" => leased(addr)
+      "resume" => resume_stream(addr)
+      _ => fail("expected server, client, lease or resume")
     }
   })
 }

@@ -61,3 +61,23 @@ The [Java harness](../oracle/java/src/main/java/Roles.java) starts the [native p
 ## Regressions
 
 Run `moon test regression_wbtest.mbt` for the 10,000-cycle seeded trace, malformed fields, peer ID wrap and interrupted fragments. Before the fixes the last two cases failed: after ID exhaustion a valid new ID was rejected, and producer cancellation discarded the bytes but left the requester active. The TCP test suite also runs batches of 1, 16, 64 and 128 pending calls with reversed replies.
+
+## Lease and resume
+
+Start two independent rsocket-java 1.1.5 servers in sequence with the [Recovery harness](../oracle/java/src/main/java/Recovery.java). Each launches the [MoonBit client](../../cmd/peer/recovery.mbt) on a dynamically assigned loopback port.
+
+```sh
+moon build --target native
+peer="$PWD/_build/native/debug/build/cmd/peer/peer"
+if [ -x "$peer.exe" ]; then peer="$peer.exe"; fi
+mvn -B -ntp -q -f tests/oracle/java/pom.xml compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java -Dexec.mainClass=Recovery "-Dexec.args=$peer"
+```
+
+```text
+Java lease: setups=1 subscriptions=1 items=2 RPCs=0
+Java resume: setups=1 subscriptions=1 items=2 RPCs=1
+```
+
+A single Java lease admits one stream. MoonBit rejects another request locally with NoLease and still grants the second item on the original stream.
+
+The second server enables resumption. After the first item, the client records a REQUEST_N and closes the socket before the grant reaches TCP. The replacement socket must resume the original subscription and replay that grant. The second item cannot flow without credit. A successful unary call on the next odd ID checks that the connection remains usable. The Java counters reject duplicate subscriptions and a second SETUP. This test covers a lost grant with a Java responder. Combined lease and resume negotiation, expiry and rejection remain MoonBit peer tests.
