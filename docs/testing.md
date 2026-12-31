@@ -13,6 +13,18 @@ moon coverage analyze -- -f full_summary
 
 当前 Native 共 229 项，其中根包 146 项、wire 56 项、TCP 23 项、[指南](../README.mbt.md) 4 项。Wasm 共 206 项，与 Native 共享同一组可移植测试。CI 从 Native 成功日志中提取 `*test.mbt` 的测试名，去重后检查是否超过 200 项。指南、对拍数据行、重复运行和基准轮次都不计入这道门槛。
 
+## 从安装到运行
+
+[CI](../.github/workflows/ci.yml) 在 Ubuntu 上运行调试构建、示例、Java 联调、差分对拍和基准。Linux、macOS 和 Windows 的 Release 作业分别检查编译器版本，执行 Wasm 与 Native 测试，并运行真实 TCP 示例和[检查器的 7 项进程测试](../tests/check_inspector.py)。这些进程测试不计入 MoonBit 测试数。
+
+以下命令使用 PowerShell 7。第一条核查 `moonc` 版本，第二条逐行核对 README 中 TCP 示例和检查器的输出，再检查本地打包内容、相对链接和规范索引，第三条在仓库外的临时模块中安装 Mooncakes 版本。最后一条需要可用的注册表索引。
+
+```powershell
+pwsh -File .github/scripts/compiler.ps1
+pwsh -File .github/scripts/verify.ps1
+pwsh -File .github/scripts/consumer.ps1
+```
+
 ## 重点回归
 
 | 路径 | 测试怎么判断 |
@@ -26,7 +38,7 @@ moon coverage analyze -- -f full_summary
 
 ## 覆盖工具的口径
 
-在 Windows x64、moon 0.1.20261218、moonc 1.0.0-rc3 上，按 `full_summary` 的分文件记录累计运行库的插桩点。统计根包、wire、internal 和 tcp，排除单独运行的 cmd、bench、examples 下的 main.mbt。CI 另外输出未经筛选的完整报告。
+在 Windows x64、moon 0.1.20261218、moonc 1.0.0-rc3 上，按 `full_summary` 的分文件记录累计运行库的插桩点。统计根包、wire、internal 和 tcp，排除单独运行的 cmd、bench、examples 目录下的全部文件。CI 另外输出未经筛选的完整报告。
 
 | 运行库 | 扩充前（61f4f33） | 本轮 |
 | --- | ---: | ---: |

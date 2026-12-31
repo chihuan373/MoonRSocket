@@ -2,9 +2,22 @@
 
 MoonRSocket is an independent MoonBit implementation of [RSocket 1.0](https://github.com/rsocket/rsocket/blob/0f6e5554a5f9abbb1c6c7ec2138d2f3e0ab280e8/Protocol.md) over TCP, licensed under Apache-2.0.
 
-**终验目标是完整符合 RSocket 1.0 协议。** 已实现四种交互模型、连接级元数据推送（`METADATA_PUSH`）、双端请求、分片、租约与可选会话恢复。参见[中文可运行指南](README.mbt.md)和[条款与测试索引](docs/conformance.md)。
+行情订阅只给了两条额度，第三条就得等。此时，同一条 TCP 连接上的查询还能返回吗？下面的 [TCP 示例](#try-a-real-tcp-stream)把订阅放在流 1、查询放在流 3，验证查询能在订阅暂停期间完成。
 
-Both peers can initiate requests. See [executable examples](README.mbt.md), [interoperability evidence and limits](docs/compatibility.md#conformance-target) and [native benchmarks](docs/benchmarks.md).
+[中文可运行指南](README.mbt.md) · [Mooncakes 0.1.0](https://mooncakes.io/docs/chihuan373/MoonRSocket) · [CI](https://github.com/chihuan373/MoonRSocket/actions/workflows/ci.yml) · [条款与测试索引](docs/conformance.md)
+
+Both peers can initiate request-response, fire-and-forget, request-stream and request-channel interactions. The session handles fragmentation, connection metadata, leases and optional replay after a disconnect. See [executable examples](README.mbt.md), [interoperability evidence and limits](docs/compatibility.md#conformance-target) and [native benchmarks](docs/benchmarks.md).
+
+## Install
+
+Install [MoonBit](https://www.moonbitlang.com/download/) with `moonc` 1.0.0-rc3 or newer. Native builds require a C compiler. In an existing MoonBit module, run the following commands.
+
+```sh
+moonc -v
+moon add chihuan373/MoonRSocket@0.1.0
+```
+
+See the [market feed imports](examples/market/moon.pkg) and [caller](examples/market/main.mbt). The registry package provides the library. Use the GitHub checkout below for the new offline inspector, Java recovery tests and CI scripts.
 
 ## Verification paths
 
@@ -12,16 +25,33 @@ Both peers can initiate requests. See [executable examples](README.mbt.md), [int
 | --- | --- |
 | Protocol behavior | [Clause index](docs/conformance.md), [architecture and limits](docs/architecture.md), [regression tests and coverage](docs/testing.md) |
 | External compatibility | [Packet oracle and loopback](tests/interop/README.md), pinned to rsocket-java 1.1.5 |
-| Independent consumer | Run `pwsh -File .github/scripts/verify.ps1` with PowerShell 7. A separate module uses the unpacked local archive in a MoonBit workspace. |
+| Independent consumer | With PowerShell 7, run `pwsh -File .github/scripts/consumer.ps1` for Mooncakes or `pwsh -File .github/scripts/verify.ps1` for the local archive. |
 | Examples | [Market feed](examples/market/main.mbt), [order tracking](examples/orders/main.mbt), [resumable telemetry](examples/telemetry/main.mbt) |
-| Continuous checks | [CI runs](https://github.com/chihuan373/MoonRSocket/actions/workflows/ci.yml) report core, oracle, interop, examples and native benchmarks separately. |
+| Continuous checks | [CI runs](https://github.com/chihuan373/MoonRSocket/actions/workflows/ci.yml) report core, oracle, interop, examples and native benchmarks separately, plus release builds on Linux, macOS and Windows. |
 
 ## Try a real TCP stream
 
-Use a recent MoonBit toolchain (tested with moon 0.1.20261218 and moonc 1.0.0-rc3) and a native C compiler. From the checkout root:
+Clone the repository once. Run subsequent commands from its root. No external server is required.
 
 ```sh
+git clone https://github.com/chihuan373/MoonRSocket.git
+cd MoonRSocket
 moon run --target native --deny-warn cmd/demo
+```
+
+```text
+stream 1: A
+stream 1: B
+stream 0: METADATA_PUSH sent region=cn, received schema=2
+stream 3: pong while stream 1 is paused
+stream 1: REQUEST_N 2
+stream 1: C
+stream 1: D
+stream 1: CANCEL
+stream 5: COMPLETE without data
+stream 7: APPLICATION_ERROR bad
+client: active=0, connection open
+server: C blocked until grant, E never sent, active=0
 ```
 
 The demo binds only to 127.0.0.1 on a dynamic port. A subscriber requests two items from A–E. The producer checks that C is blocked. A separate RPC returns pong on stream 3. Two more credits allow C and D, then the subscriber cancels before E. Two further calls check empty completion and a stream-local failure. Both ends assert zero remaining streams. Any mismatch fails the command.
@@ -54,7 +84,7 @@ These are two independent notifications chosen by the applications. RSocket send
 
 ## Using the library
 
-Module name: `chihuan373/MoonRSocket`. For local consumption, use a workspace or path dependency pointing at this checkout. Install the [MoonBit toolchain](https://www.moonbitlang.com/download/) first. No registry release is assumed. See [the demo imports](cmd/demo/moon.pkg) and [complete caller](cmd/demo/main.mbt).
+For the native adapter see [the demo imports](cmd/demo/moon.pkg) and [complete caller](cmd/demo/main.mbt). For a custom transport use the root and wire packages.
 
 | Package | Backend | Contract |
 | --- | --- | --- |
@@ -80,7 +110,7 @@ Run `moon run examples/vectors` to see named request and response frames as hex 
 
 ## Codec cross-check
 
-[rsocket-java 1.1.5](https://github.com/rsocket/rsocket-java/tree/1.1.5) and the protocol specification are Apache-2.0. This is an independent implementation. The Java driver is test-only and uses the upstream frame codecs. Regenerate the reference rows with JDK 17 and Maven 3.9, then compare with the tracked outputs and independently decode the MoonBit packets (POSIX shell):
+MoonRSocket is independently implemented under [Apache-2.0](LICENSE). The RSocket specification uses [Apache-2.0](https://github.com/rsocket/rsocket/blob/0f6e5554a5f9abbb1c6c7ec2138d2f3e0ab280e8/LICENSE). The test driver uses the frame codecs from [rsocket-java 1.1.5](https://github.com/rsocket/rsocket-java/tree/1.1.5) ([Apache-2.0](https://github.com/rsocket/rsocket-java/blob/1.1.5/LICENSE)). Regenerate the reference rows with JDK 17 and Maven 3.9, then compare with the tracked outputs and independently decode the MoonBit packets (POSIX shell):
 
 ```sh
 mvn -q -f tests/oracle/java/pom.xml compile exec:java -Dexec.mainClass=Vectors

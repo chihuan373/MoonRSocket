@@ -23,6 +23,20 @@ foreach ($doc in $docs) {
         }
     }
 }
+# These examples are consumed as plain Markdown, outside the .mbt.md doctests.
+$readme = (Get-Content -Raw README.md).Replace("`r`n", "`n")
+foreach ($example in 'demo', 'inspect') {
+    $pattern = '(?m)^moon (?<args>run --target native (?:--deny-warn )?cmd/{0}(?: -- --hex [a-f0-9]+)?)\n```\n\n```text\n(?<expected>[^`]+)\n```$' -f $example
+    $pair = [regex]::Match($readme, $pattern)
+    if (!$pair.Success) { throw "Missing command or expected output for cmd/$example" }
+    $arguments = $pair.Groups['args'].Value.Split(' ')
+    $actual = @(moon @arguments)
+    if ($LASTEXITCODE -or ($actual -join "`n") -cne $pair.Groups['expected'].Value) {
+        throw "README.md output mismatch for cmd/$example. Received: $actual"
+    }
+    Write-Output "README.md matches cmd/$example"
+}
+
 $rows = @(Get-Content docs/conformance.md | Where-Object { $_ -match '^\| \[L\d+' })
 if ($rows.Count -lt 34) { throw 'Incomplete conformance table' }
 foreach ($row in $rows) {

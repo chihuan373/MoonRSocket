@@ -4,17 +4,34 @@ MoonRSocket 是一个独立实现的 RSocket 1.0 通信库。下面的示例用�
 
 ## 安装与验证
 
-安装 [MoonBit](https://www.moonbitlang.com/download/) 和原生 C 编译器。下载源码后，在仓库根目录执行以下命令。在未发布版本上，使用本地路径依赖或 MoonBit 工作区引用本仓库。发布后可用 `moon add chihuan373/MoonRSocket`。
+安装 [MoonBit](https://www.moonbitlang.com/download/)，用 `moonc -v` 确认编译器至少为 1.0.0-rc3。运行 Native 示例还需要 C 编译器。已有 MoonBit 项目的用户可以从 [Mooncakes](https://mooncakes.io/docs/chihuan373/MoonRSocket) 安装运行库。
+
+```sh
+moon add chihuan373/MoonRSocket@0.1.0
+```
+
+在业务包的 `moon.pkg` 中加入以下导入项。使用 TCP 时还需导入 `"chihuan373/MoonRSocket/tcp"`，完整配置见 [TCP 示例](cmd/demo/moon.pkg)。
+
+```text
+import {
+  "chihuan373/MoonRSocket",
+  "chihuan373/MoonRSocket/wire",
+}
+```
+
+如果只想运行示例，可以直接下载源码。下面的四段测试都由 `moon test` 执行。没有 C 编译器时可以只运行 Wasm 测试。
 
 ```sh
 git clone https://github.com/chihuan373/MoonRSocket.git
 cd MoonRSocket
 moon test README.mbt.md --deny-warn
 moon test README.mbt.md --target wasm --deny-warn
-moon run --target native cmd/demo
+moon run --target native --deny-warn cmd/demo
 ```
 
-业务包在 `moon.pkg` 中导入 `"chihuan373/MoonRSocket"` 和 `"chihuan373/MoonRSocket/wire"`。以下测试使用默认包名。发起操作会得到一组有序动作。`Send` 交给传输层，`Deliver` 交给应用，遇到 `CloseTransport` 时关闭连接。
+TCP 示例里，流 1 的额度耗尽后，流 3 仍能完成查询。看到 `stream 3: pong while stream 1 is paused` 后，客户端才给流 1 追加额度。最后的 `APPLICATION_ERROR bad` 是刻意触发的单次查询失败，双方最终应打印 `active=0`。
+
+以下测试使用默认包名。发起操作会得到一组有序动作。`Send` 交给传输层，`Deliver` 交给应用，遇到 `CloseTransport` 时关闭连接。
 
 ## 单次查询和单向通知
 
@@ -156,7 +173,14 @@ moon run examples/telemetry
 
 ## 在另一个模块中验证
 
-在仓库根目录用 PowerShell 7 执行 `pwsh -File .github/scripts/verify.ps1`。脚本调用 `moon package --list`，解压本地包，将行情示例复制到单独的应用模块，在临时工作区中引用该包，并用 Wasm 运行。脚本不会上传包。
+在仓库根目录用 PowerShell 7 运行以下两个独立检查。两者都不会上传包。
+
+- `pwsh -File .github/scripts/consumer.ps1` 从 Mooncakes 安装 0.1.0，核对根包、wire 和 tcp 的公开接口，再用 Wasm 和 Native 运行行情示例并检查输出。
+- `pwsh -File .github/scripts/verify.ps1` 解压本地生成的包，在临时工作区中用 Wasm 运行同一示例。
+
+## 从源码诊断断流
+
+订阅停止时，可以先用[离线检查器](docs/inspect.md)查看发送方向的初始额度、追加额度与取消帧。如果怀疑是断线导致追加额度丢失，可以复现 [Java 服务端恢复测试](tests/interop/README.md#lease-and-resume)。该测试在发送前切断 TCP，恢复原订阅后验证第二条数据能到达，且服务端只收到一次订阅。这两项工具仅在 GitHub 源码中提供。
 
 [条款与测试索引](docs/conformance.md)按规范行号列出受测行为。[资源限制](docs/architecture.md)说明请求额度、重组空间、恢复窗口以及断线后的处理。
 

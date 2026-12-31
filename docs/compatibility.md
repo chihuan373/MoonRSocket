@@ -19,7 +19,7 @@ MoonRSocket targets [RSocket 1.0](https://github.com/rsocket/rsocket/blob/0f6e55
 
 ## Conformance target
 
-终验目标是完整符合 RSocket 1.0 协议。见[条款与测试索引](conformance.md)及[设计与资源限制](architecture.md)。这里报告实现行为和验证范围，未取得第三方符合性认证。
+[条款与测试索引](conformance.md)将 RSocket 1.0 规范条款对应到回归测试。[设计与资源限制](architecture.md)列出分片、重放和并发上限。下表区分已与 Java 实测的路径和仅用 MoonBit 双端验证的路径。项目未取得第三方符合性认证。
 
 | Evidence | Scope | Limits |
 | --- | --- | --- |
