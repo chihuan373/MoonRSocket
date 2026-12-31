@@ -38,6 +38,11 @@ jobs:
           test -z "$(git ls-files --others --exclude-standard -- ':(glob)**/pkg.generated.mbti')"
       - run: moon build --target wasm
       - run: moon build --target native
+      - name: Inspect binary recordings and check diagnostics
+        run: |
+          cli="$PWD/_build/native/debug/build/cmd/inspect/inspect"
+          if [ -x "$cli.exe" ]; then cli="$cli.exe"; fi
+          python3 tests/check_inspector.py "$cli"
       - run: moon test --target wasm --deny-warn
       - name: Verify documentation and test a consumer against the local package
         shell: pwsh

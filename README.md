@@ -28,6 +28,20 @@ The demo binds only to 127.0.0.1 on a dynamic port. A subscriber requests two it
 
 For a replay without a C compiler, run `moon run --target wasm examples/replay` to recover two frames across a split TCP prefix. The protocol and tests need no running service.
 
+## Inspect a recording
+
+Run the [offline inspector](docs/inspect.md) on length-prefixed RSocket bytes. It reads hex, a binary file or standard input. It prints frame fields without printing tokens or payload content.
+
+```sh
+moon run --target native cmd/inspect -- --hex 00000b000000011800000000027100000a00000001200000000002000006000000012400
+```
+
+```text
+offset=0 length=11 stream=1 type=REQUEST_STREAM n=2 metadata=- data=1
+offset=14 length=10 stream=1 type=REQUEST_N n=2
+offset=27 length=6 stream=1 type=CANCEL
+```
+
 ## Connection metadata
 
 Either peer can call `session.metadata_push(bytes)` after setup and dispatch the returned action. The other peer receives one `MetadataPushed(bytes)` event. The demo prints this line between B and the concurrent RPC:
